@@ -23,132 +23,181 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class ExampleRobolectricTest {
 
-  @Test
-  fun `read app name string from context`() {
-    val context = ApplicationProvider.getApplicationContext<Context>()
-    val appName = context.getString(R.string.app_name)
-    assertEquals("AK ECU STIMULATOR", appName)
-  }
-
-  @Test
-  fun `vehicle categories and lcv brands match specification`() {
-    assertTrue(VehicleCategoryType.CAR.isComingSoon)
-    assertFalse(VehicleCategoryType.LCV.isComingSoon)
-    assertTrue(VehicleCategoryType.HCV.isComingSoon)
-    assertTrue(VehicleCategoryType.BUS.isComingSoon)
-
-    assertEquals(
-      listOf("TATA", "MAHINDRA", "ASHOK LEYLAND", "FORCE", "BHARATBENZ"),
-      VehicleCatalog.lcvBrands
-    )
-    VehicleCatalog.lcvBrands.forEach { brand ->
-      assertTrue(
-        "Expected vehicles for LCV brand $brand",
-        VehicleCatalog.vehiclesForLcvBrand(brand).isNotEmpty()
-      )
+    @Test
+    fun `read app name string from context`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val appName = context.getString(R.string.app_name)
+        assertEquals("AK ECU STIMULATOR", appName)
     }
-  }
 
-  @Test
-  fun `cranking modes and bluetooth connect first gate work as expected`() {
-    val app = ApplicationProvider.getApplicationContext<Application>()
-    val vm = EcuLabViewModel(app)
+    @Test
+    fun `all vehicle categories are unlocked and arduino VEH IDs match specification`() {
+        VehicleCategoryType.entries.forEach { category ->
+            assertFalse("Expected ${category.title} to be unlocked", category.isComingSoon)
+            assertTrue(
+                "Expected vehicles for category ${category.title}",
+                VehicleCatalog.vehiclesForCategory(category).isNotEmpty()
+            )
+            assertTrue(
+                "Expected brands for category ${category.title}",
+                VehicleCatalog.brandsForCategory(category).isNotEmpty()
+            )
+        }
 
-    vm.selectCrankingMode(CrankingModePreset.MODE_1)
-    assertEquals(300, vm.uiState.value.rpm)
-    assertEquals(250, vm.uiState.value.railPressure)
+        // Exact Arduino PROGMEM ID checks (0..50)
+        assertEquals(0, VehicleCatalog.findById("maruti_eeco").arduinoVehId)
+        assertEquals(1, VehicleCatalog.findById("tata_ace_gold").arduinoVehId)
+        assertEquals(39, VehicleCatalog.findById("tata_intra_v30_v50").arduinoVehId)
+        assertEquals(10, VehicleCatalog.findById("mahindra_bolero_pickup").arduinoVehId)
+        assertEquals(35, VehicleCatalog.findById("ashok_leyland_dost").arduinoVehId)
+        assertEquals(37, VehicleCatalog.findById("force_traveller").arduinoVehId)
+        assertEquals(38, VehicleCatalog.findById("bharatbenz_bs6_truck").arduinoVehId)
+        assertEquals(44, VehicleCatalog.findById("cummins_isbe_bs6").arduinoVehId)
+        assertEquals(50, VehicleCatalog.findById("toyota_etios").arduinoVehId)
+        assertEquals(21, VehicleCatalog.findById("generic_60_2").arduinoVehId)
+        assertEquals(29, VehicleCatalog.findById("generic_meter_test").arduinoVehId)
+    }
 
-    vm.selectCrankingMode(CrankingModePreset.MODE_2)
-    assertEquals(700, vm.uiState.value.rpm)
-    assertEquals(350, vm.uiState.value.railPressure)
+    @Test
+    fun `frp voltage helper maps 0 to 1800 bar onto 0_50V to 4_50V`() {
+        assertEquals("0.50V", StimulableSensor.frpVoltageString(0))
+        assertEquals("2.50V", StimulableSensor.frpVoltageString(900))
+        assertEquals("4.50V", StimulableSensor.frpVoltageString(1800))
+    }
 
-    vm.selectCrankingMode(CrankingModePreset.MODE_3)
-    assertEquals(1200, vm.uiState.value.rpm)
-    assertEquals(600, vm.uiState.value.railPressure)
+    @Test
+    fun `selecting vehicle routes to single page EcuControlDeck and telemetry ranges clamp accurately`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = EcuLabViewModel(app)
 
-    // Without Bluetooth connected, Start triggers "Connect Bluetooth first" and does not start
-    vm.toggleEcuStartStop()
-    assertFalse(vm.uiState.value.isSignalRunning)
-    assertTrue(vm.uiState.value.showBtConnectFirstDialog)
-    assertEquals("Connect Bluetooth first", vm.uiState.value.statusBannerMessage)
+        val intra = VehicleCatalog.findById("tata_intra_v30_v50")
+        vm.selectVehicle(intra)
+        assertEquals(AppRoute.EcuControlDeck, vm.uiState.value.currentRoute)
+        assertEquals(39, vm.uiState.value.selectedVehicle.arduinoVehId)
 
-    // Reset sets all telemetry values to 0
-    vm.resetAllValuesToZero()
-    assertEquals(0, vm.uiState.value.rpm)
-    assertEquals(0, vm.uiState.value.railPressure)
-    assertEquals(0, vm.uiState.value.ectTemp)
-    assertEquals(0, vm.uiState.value.vehicleSpeed)
-    assertEquals(0, vm.uiState.value.boostMapKpa)
-    assertEquals(0, vm.uiState.value.mafGramsSec)
-  }
+        // Verify updated Arduino ranges: RPM 0..4500, FRP 0..1800, ECT -10..120, VSS 0..160
+        vm.updateRpm(5000, immediate = true)
+        assertEquals(4500, vm.uiState.value.rpm)
+        vm.updateRpm(-50, immediate = true)
+        assertEquals(0, vm.uiState.value.rpm)
 
-  @Test
-  fun `sensor stimulation mode allows selecting multiple sensors freely`() {
-    val app = ApplicationProvider.getApplicationContext<Application>()
-    val vm = EcuLabViewModel(app)
+        vm.updateRailPressure(2200, immediate = true)
+        assertEquals(1800, vm.uiState.value.railPressure)
 
-    vm.openSensorStimulation()
-    assertEquals(AppRoute.SensorStimulation, vm.uiState.value.currentRoute)
-    assertEquals(2, vm.uiState.value.sensorStimulationTicked.size)
+        vm.updateEctTemp(-25, immediate = true)
+        assertEquals(-10, vm.uiState.value.ectTemp)
+        vm.updateEctTemp(150, immediate = true)
+        assertEquals(120, vm.uiState.value.ectTemp)
 
-    // Selecting additional sensors succeeds without restriction or warning
-    vm.toggleSensorStimulationTick(StimulableSensor.VEHICLE_SPEED)
-    vm.toggleSensorStimulationTick(StimulableSensor.BOOST_PRESSURE)
-    assertEquals(4, vm.uiState.value.sensorStimulationTicked.size)
-    assertTrue(StimulableSensor.VEHICLE_SPEED in vm.uiState.value.sensorStimulationTicked)
-    assertTrue(StimulableSensor.BOOST_PRESSURE in vm.uiState.value.sensorStimulationTicked)
-    assertEquals(null, vm.uiState.value.statusBannerMessage)
-  }
+        vm.updateVehicleSpeed(210, immediate = true)
+        assertEquals(160, vm.uiState.value.vehicleSpeed)
+    }
 
-  @Test
-  fun `ecu cranking mode allows selecting multiple picked sensors freely`() {
-    val app = ApplicationProvider.getApplicationContext<Application>()
-    val vm = EcuLabViewModel(app)
+    @Test
+    fun `cranking modes and bluetooth connect first gate work as expected`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = EcuLabViewModel(app)
 
-    // Initially 1 picked sensor (RAIL_PRESSURE)
-    assertEquals(1, vm.uiState.value.ecuPickedSensors.size)
+        vm.selectCrankingMode(CrankingModePreset.MODE_1)
+        assertEquals(300, vm.uiState.value.rpm)
+        assertEquals(250, vm.uiState.value.railPressure)
 
-    vm.toggleEcuPickedSensor(StimulableSensor.COOLANT_TEMP)
-    vm.toggleEcuPickedSensor(StimulableSensor.AIR_MASS)
-    assertEquals(3, vm.uiState.value.ecuPickedSensors.size)
-    assertTrue(StimulableSensor.AIR_MASS in vm.uiState.value.ecuPickedSensors)
-    assertEquals(null, vm.uiState.value.statusBannerMessage)
-  }
+        vm.selectCrankingMode(CrankingModePreset.MODE_2)
+        assertEquals(700, vm.uiState.value.rpm)
+        assertEquals(350, vm.uiState.value.railPressure)
 
-  @Test
-  fun `obd fault generator injects sensor faults evaluates ecu response and clears dtcs`() {
-    val app = ApplicationProvider.getApplicationContext<Application>()
-    val vm = EcuLabViewModel(app)
+        vm.selectCrankingMode(CrankingModePreset.MODE_3)
+        assertEquals(1200, vm.uiState.value.rpm)
+        assertEquals(600, vm.uiState.value.railPressure)
 
-    // Inject Rail Pressure Too Low fault (P0087)
-    vm.toggleObdFault(ObdFaultCode.P0087_RAIL_TOO_LOW)
-    assertTrue(ObdFaultCode.P0087_RAIL_TOO_LOW in vm.uiState.value.activeObdFaults)
-    assertEquals(80, vm.uiState.value.railPressure)
-    assertTrue(StimulableSensor.RAIL_PRESSURE in vm.uiState.value.ecuPickedSensors)
+        // Without Bluetooth connected, Start triggers "Connect Bluetooth first" and does not start
+        vm.toggleEcuStartStop()
+        assertFalse(vm.uiState.value.isSignalRunning)
+        assertTrue(vm.uiState.value.showBtConnectFirstDialog)
+        assertEquals("Connect Bluetooth first", vm.uiState.value.statusBannerMessage)
 
-    // Inject ECT Circuit Low overheat fault (P0117) and verify ECU response summary
-    vm.toggleObdFault(ObdFaultCode.P0117_ECT_CIRCUIT_LOW)
-    assertEquals(125, vm.uiState.value.ectTemp)
-    assertTrue(StimulableSensor.COOLANT_TEMP in vm.uiState.value.ecuPickedSensors)
+        // Reset sets all telemetry values to 0
+        vm.resetAllValuesToZero()
+        assertEquals(0, vm.uiState.value.rpm)
+        assertEquals(0, vm.uiState.value.railPressure)
+        assertEquals(0, vm.uiState.value.ectTemp)
+        assertEquals(0, vm.uiState.value.vehicleSpeed)
+        assertEquals(0, vm.uiState.value.boostMapKpa)
+        assertEquals(0, vm.uiState.value.mafGramsSec)
+    }
 
-    val response = ObdFaultCatalog.evaluateEcuResponse(vm.uiState.value.activeObdFaults)
-    assertTrue(response.milLampOn)
-    assertTrue(response.limpModeActive)
-    assertTrue(response.coolingFanForced)
+    @Test
+    fun `sensor stimulation mode allows selecting multiple sensors freely`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = EcuLabViewModel(app)
 
-    // Inject Cam Sync fault (P0340) disables cam sync
-    vm.toggleObdFault(ObdFaultCode.P0340_CAM_SYNC_FAULT)
-    assertFalse(vm.uiState.value.camSyncEnabled)
+        vm.openSensorStimulation()
+        assertEquals(AppRoute.SensorStimulation, vm.uiState.value.currentRoute)
+        assertEquals(2, vm.uiState.value.sensorStimulationTicked.size)
 
-    // Generate random fault adds another active DTC
-    val countBeforeRandom = vm.uiState.value.activeObdFaults.size
-    vm.generateRandomObdFault()
-    assertTrue(vm.uiState.value.activeObdFaults.size >= countBeforeRandom)
+        vm.toggleSensorStimulationTick(StimulableSensor.VEHICLE_SPEED)
+        vm.toggleSensorStimulationTick(StimulableSensor.BOOST_PRESSURE)
+        assertEquals(4, vm.uiState.value.sensorStimulationTicked.size)
+        assertTrue(StimulableSensor.VEHICLE_SPEED in vm.uiState.value.sensorStimulationTicked)
+        assertTrue(StimulableSensor.BOOST_PRESSURE in vm.uiState.value.sensorStimulationTicked)
+        assertEquals(null, vm.uiState.value.statusBannerMessage)
+    }
 
-    // Clear all DTCs resets MIL and restores vehicle baseline values
-    vm.clearAllObdFaults()
-    assertTrue(vm.uiState.value.activeObdFaults.isEmpty())
-    assertTrue(vm.uiState.value.camSyncEnabled)
-    assertFalse(ObdFaultCatalog.evaluateEcuResponse(vm.uiState.value.activeObdFaults).milLampOn)
-  }
+    @Test
+    fun `ecu cranking mode allows selecting multiple picked sensors freely`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = EcuLabViewModel(app)
+
+        // Initially 2 picked sensors (RAIL_PRESSURE + COOLANT_TEMP)
+        assertEquals(2, vm.uiState.value.ecuPickedSensors.size)
+
+        vm.toggleEcuPickedSensor(StimulableSensor.VEHICLE_SPEED)
+        vm.toggleEcuPickedSensor(StimulableSensor.AIR_MASS)
+        assertEquals(4, vm.uiState.value.ecuPickedSensors.size)
+        assertTrue(StimulableSensor.AIR_MASS in vm.uiState.value.ecuPickedSensors)
+        assertEquals(null, vm.uiState.value.statusBannerMessage)
+    }
+
+    @Test
+    fun `obd fault generator injects sensor faults evaluates ecu response and clears dtcs`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = EcuLabViewModel(app)
+        vm.selectVehicle(VehicleCatalog.findById("mahindra_bolero_pickup"))
+        assertTrue(vm.uiState.value.camSyncEnabled)
+
+        // Inject Rail Pressure Too Low fault (P0087)
+        vm.toggleObdFault(ObdFaultCode.P0087_RAIL_TOO_LOW)
+        assertTrue(ObdFaultCode.P0087_RAIL_TOO_LOW in vm.uiState.value.activeObdFaults)
+        assertEquals(80, vm.uiState.value.railPressure)
+        assertTrue(StimulableSensor.RAIL_PRESSURE in vm.uiState.value.ecuPickedSensors)
+
+        // Inject ECT Circuit Low overheat fault (P0117 -> 120°C) and verify ECU response summary
+        vm.toggleObdFault(ObdFaultCode.P0117_ECT_CIRCUIT_LOW)
+        assertEquals(120, vm.uiState.value.ectTemp)
+        assertTrue(StimulableSensor.COOLANT_TEMP in vm.uiState.value.ecuPickedSensors)
+
+        // Inject ECT Circuit High (-10°C)
+        vm.toggleObdFault(ObdFaultCode.P0118_ECT_CIRCUIT_HIGH)
+        assertEquals(-10, vm.uiState.value.ectTemp)
+
+        val response = ObdFaultCatalog.evaluateEcuResponse(vm.uiState.value.activeObdFaults)
+        assertTrue(response.milLampOn)
+        assertTrue(response.limpModeActive)
+        assertTrue(response.coolingFanForced)
+
+        // Inject Cam Sync fault (P0340) disables cam sync
+        vm.toggleObdFault(ObdFaultCode.P0340_CAM_SYNC_FAULT)
+        assertFalse(vm.uiState.value.camSyncEnabled)
+
+        // Generate random fault adds another active DTC
+        val countBeforeRandom = vm.uiState.value.activeObdFaults.size
+        vm.generateRandomObdFault()
+        assertTrue(vm.uiState.value.activeObdFaults.size >= countBeforeRandom)
+
+        // Clear all DTCs resets MIL and restores vehicle baseline values
+        vm.clearAllObdFaults()
+        assertTrue(vm.uiState.value.activeObdFaults.isEmpty())
+        assertEquals(vm.uiState.value.selectedVehicle.defaultCamSync, vm.uiState.value.camSyncEnabled)
+        assertFalse(ObdFaultCatalog.evaluateEcuResponse(vm.uiState.value.activeObdFaults).milLampOn)
+    }
 }

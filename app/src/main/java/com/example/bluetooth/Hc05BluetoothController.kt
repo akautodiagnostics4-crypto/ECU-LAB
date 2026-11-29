@@ -31,6 +31,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 data class BtDeviceItem(
     val name: String,
@@ -50,24 +51,28 @@ sealed class BtConnectionState {
 }
 
 enum class SerialPacketMode(val label: String, val description: String) {
+    ArduinoColonCommands(
+        label = "Arduino Colon Protocol (Default)",
+        description = "VEH:<id> | START | STOP | CAM:1 | RPM:700 | FRP:350 | ECT:85 | VSS:40"
+    ),
     KeyValueCommands(
-        label = "Key=Value Commands (Default)",
+        label = "Legacy Key=Value Commands",
         description = "START\\n | STOP\\n | RPM=800\\n | RAIL=450\\n | ECT=80\\n"
     ),
     Extended11Field(
         label = "Extended 11-Ch CSV Frame",
-        description = "\$PROFILE,RPM,RAIL,ECT,SPD,ACC,MAP,MAF,CAM,INJ,RUN"
+        description = "\$PROFILE,RPM,FRP,ECT,VSS,ACC,MAP,MAF,CAM,INJ,RUN"
     ),
     Standard6Field(
         label = "Standard 6-Ch CSV Frame",
-        description = "\$PROFILE,RPM,ACCEL,RAIL,ECT,RUN"
+        description = "\$PROFILE,RPM,ACCEL,FRP,ECT,RUN"
     )
 }
 
 /**
- * Bluetooth Connection Manager for ECU LAB.
- * Sanitizes technical hardware names (e.g., HC-05, HC-06, Arduino) into friendly
- * "ECU LAB Bluetooth" names so technical hardware naming conventions are completely hidden.
+ * Bluetooth Connection Manager for AK ECU STIMULATOR.
+ * Implements 9600-baud Arduino Uno / HC-05 colon-delimited protocol with 60ms slider throttling,
+ * auto-sync support, and live RX acknowledgment tracking.
  */
 class Hc05BluetoothController(private val context: Context) {
 
@@ -76,6 +81,7 @@ class Hc05BluetoothController(private val context: Context) {
         private const val BT_PREFS = "ak_ecu_bt_prefs"
         private const val KEY_LAST_BT_ADDR = "last_bt_address"
         private const val KEY_LAST_BT_NAME = "last_bt_name"
+        const val SLIDER_THROTTLE_MS = 60L
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -90,6 +96,9 @@ class Hc05BluetoothController(private val context: Context) {
     private var lastConnectedDevice: BtDeviceItem? = null
     private var receiverRegistered = false
     private var autoConnectAttempted = false
+
+    private val lastChannelTxTimeMs = ConcurrentHashMap<String, Long>()
+    private val pendingChannelFlushJobs = ConcurrentHashMap<String, Job>()
 
     private val _connectionState = MutableStateFlow<BtConnectionState>(BtConnectionState.Disconnected)
     val connectionState: StateFlow<BtConnectionState> = _connectionState.asStateFlow()
@@ -106,7 +115,7 @@ class Hc05BluetoothController(private val context: Context) {
     private val _autoReconnect = MutableStateFlow(true)
     val autoReconnect: StateFlow<Boolean> = _autoReconnect.asStateFlow()
 
-    private val _packetMode = MutableStateFlow(SerialPacketMode.KeyValueCommands)
+    private val _packetMode = MutableStateFlow(SerialPacketMode.ArduinoColonCommands)
     val packetMode: StateFlow<SerialPacketMode> = _packetMode.asStateFlow()
 
     private val _txLog = MutableStateFlow<List<String>>(emptyList())
@@ -260,10 +269,6 @@ class Hc05BluetoothController(private val context: Context) {
         }
     }
 
-    /**
-     * Hides technical hardware module names ("HC-05", "HC-06", "Arduino", etc.) and presents
-     * clean Bluetooth device names in the discovery and pairing list.
-     */
     private fun sanitizeDisplayName(rawName: String?, address: String): String {
         val trimmed = rawName?.trim().orEmpty()
         val suffix = address.replace(":", "").takeLast(4).uppercase(Locale.US)
@@ -535,6 +540,8 @@ class Hc05BluetoothController(private val context: Context) {
     }
 
     private fun disconnectInternal() {
+        pendingChannelFlushJobs.values.forEach { it.cancel() }
+        pendingChannelFlushJobs.clear()
         readerJob?.cancel()
         readerJob = null
         try {
@@ -545,6 +552,13 @@ class Hc05BluetoothController(private val context: Context) {
         } catch (_: IOException) {}
         outputStream = null
         activeSocket = null
+        _lastArduinoAck.value = null
+    }
+
+    private fun useColonFormat(): Boolean = _packetMode.value == SerialPacketMode.ArduinoColonCommands
+
+    fun sendVehicleSelectCommand(arduinoVehId: Int) {
+        sendLineToBt(wireLine = "VEH:$arduinoVehId", displayLabel = "VEH:$arduinoVehId\\n")
     }
 
     fun sendStartCommand() {
@@ -555,42 +569,86 @@ class Hc05BluetoothController(private val context: Context) {
         sendLineToBt(wireLine = "STOP", displayLabel = "STOP\\n")
     }
 
-    fun sendRpmCommand(rpm: Int) {
-        sendLineToBt(wireLine = "RPM=$rpm", displayLabel = "RPM=$rpm\\n")
+    fun sendRpmCommand(rpm: Int, immediate: Boolean = false) {
+        val wire = if (useColonFormat()) "RPM:$rpm" else "RPM=$rpm"
+        sendThrottledChannel(
+            channel = "RPM",
+            wireLine = wire,
+            displayLabel = "$wire\\n",
+            forceImmediate = immediate
+        )
     }
 
-    fun sendRailCommand(rail: Int) {
-        sendLineToBt(wireLine = "RAIL=$rail", displayLabel = "RAIL=$rail\\n")
+    fun sendRailCommand(frpBar: Int, immediate: Boolean = false) {
+        val wire = if (useColonFormat()) "FRP:$frpBar" else "RAIL=$frpBar"
+        sendThrottledChannel(
+            channel = "FRP",
+            wireLine = wire,
+            displayLabel = "$wire\\n",
+            forceImmediate = immediate
+        )
     }
 
-    fun sendEctCommand(ect: Int) {
-        sendLineToBt(wireLine = "ECT=$ect", displayLabel = "ECT=$ect\\n")
+    fun sendEctCommand(ect: Int, immediate: Boolean = false) {
+        val wire = if (useColonFormat()) "ECT:$ect" else "ECT=$ect"
+        sendThrottledChannel(
+            channel = "ECT",
+            wireLine = wire,
+            displayLabel = "$wire\\n",
+            forceImmediate = immediate
+        )
     }
 
-    fun sendSpeedCommand(speed: Int) {
-        sendLineToBt(wireLine = "SPEED=$speed", displayLabel = "SPEED=$speed\\n")
+    fun sendSpeedCommand(vssKmh: Int, immediate: Boolean = false) {
+        val wire = if (useColonFormat()) "VSS:$vssKmh" else "SPEED=$vssKmh"
+        sendThrottledChannel(
+            channel = "VSS",
+            wireLine = wire,
+            displayLabel = "$wire\\n",
+            forceImmediate = immediate
+        )
     }
 
-    fun sendAccelCommand(accel: Int) {
-        sendLineToBt(wireLine = "ACCEL=$accel", displayLabel = "ACCEL=$accel\\n")
+    fun sendAccelCommand(accel: Int, immediate: Boolean = false) {
+        val wire = if (useColonFormat()) "ACC:$accel" else "ACCEL=$accel"
+        sendThrottledChannel(
+            channel = "ACC",
+            wireLine = wire,
+            displayLabel = "$wire\\n",
+            forceImmediate = immediate
+        )
     }
 
-    fun sendMapCommand(mapKpa: Int) {
-        sendLineToBt(wireLine = "MAP=$mapKpa", displayLabel = "MAP=$mapKpa\\n")
+    fun sendMapCommand(mapKpa: Int, immediate: Boolean = false) {
+        val wire = if (useColonFormat()) "MAP:$mapKpa" else "MAP=$mapKpa"
+        sendThrottledChannel(
+            channel = "MAP",
+            wireLine = wire,
+            displayLabel = "$wire\\n",
+            forceImmediate = immediate
+        )
     }
 
-    fun sendMafCommand(mafGs: Int) {
-        sendLineToBt(wireLine = "MAF=$mafGs", displayLabel = "MAF=$mafGs\\n")
+    fun sendMafCommand(mafGs: Int, immediate: Boolean = false) {
+        val wire = if (useColonFormat()) "MAF:$mafGs" else "MAF=$mafGs"
+        sendThrottledChannel(
+            channel = "MAF",
+            wireLine = wire,
+            displayLabel = "$wire\\n",
+            forceImmediate = immediate
+        )
     }
 
     fun sendCamSyncCommand(enabled: Boolean) {
         val v = if (enabled) 1 else 0
-        sendLineToBt(wireLine = "CAM=$v", displayLabel = "CAM=$v\\n")
+        val wire = if (useColonFormat()) "CAM:$v" else "CAM=$v"
+        sendLineToBt(wireLine = wire, displayLabel = "$wire\\n")
     }
 
     fun sendInjectorCommand(enabled: Boolean) {
         val v = if (enabled) 1 else 0
-        sendLineToBt(wireLine = "INJ=$v", displayLabel = "INJ=$v\\n")
+        val wire = if (useColonFormat()) "INJ:$v" else "INJ=$v"
+        sendLineToBt(wireLine = wire, displayLabel = "$wire\\n")
     }
 
     fun sendTestPing() {
@@ -606,11 +664,109 @@ class Hc05BluetoothController(private val context: Context) {
     fun sendObdFaultInjectCommand(dtcCode: String) {
         val cleaned = dtcCode.trim().uppercase()
         if (cleaned.isEmpty()) return
-        sendLineToBt(wireLine = "DTC_INJ=$cleaned", displayLabel = "DTC_INJ=$cleaned\\n")
+        val wire = if (useColonFormat()) "DTC_INJ:$cleaned" else "DTC_INJ=$cleaned"
+        sendLineToBt(wireLine = wire, displayLabel = "$wire\\n")
     }
 
     fun sendObdFaultClearCommand() {
-        sendLineToBt(wireLine = "DTC_CLR=1", displayLabel = "DTC_CLR=1\\n")
+        val wire = if (useColonFormat()) "DTC_CLR:1" else "DTC_CLR=1"
+        sendLineToBt(wireLine = wire, displayLabel = "$wire\\n")
+    }
+
+    /**
+     * Auto-sync active vehicle profile, CAM state, and sensor baselines upon HC-05 link.
+     */
+    fun syncBenchStateOnConnect(
+        arduinoVehId: Int,
+        camSyncEnabled: Boolean,
+        rpm: Int,
+        frpBar: Int,
+        ectCelsius: Int,
+        vssKmh: Int
+    ) {
+        val camFlag = if (camSyncEnabled) 1 else 0
+        val payload = if (useColonFormat()) {
+            buildString {
+                append("VEH:$arduinoVehId\n")
+                append("CAM:$camFlag\n")
+                append("RPM:$rpm\n")
+                append("FRP:$frpBar\n")
+                append("ECT:$ectCelsius\n")
+                append("VSS:$vssKmh\n")
+            }
+        } else {
+            buildString {
+                append("VEH=$arduinoVehId\n")
+                append("CAM=$camFlag\n")
+                append("RPM=$rpm\n")
+                append("RAIL=$frpBar\n")
+                append("ECT=$ectCelsius\n")
+                append("SPEED=$vssKmh\n")
+            }
+        }
+        sendBatchToBt(
+            batchPayload = payload,
+            logLabel = "SYNC VEH:$arduinoVehId CAM:$camFlag RPM:$rpm FRP:$frpBar ECT:$ectCelsius VSS:$vssKmh"
+        )
+    }
+
+    /**
+     * RESET (0) hardware sequence: STOP, RPM:0, FRP:0, VSS:0 (+ DTC_CLR).
+     */
+    fun sendResetZeroSequence(clearDtc: Boolean = true) {
+        pendingChannelFlushJobs.values.forEach { it.cancel() }
+        pendingChannelFlushJobs.clear()
+        val payload = if (useColonFormat()) {
+            buildString {
+                append("STOP\n")
+                if (clearDtc) append("DTC_CLR:1\n")
+                append("RPM:0\n")
+                append("FRP:0\n")
+                append("VSS:0\n")
+            }
+        } else {
+            buildString {
+                append("STOP\n")
+                if (clearDtc) append("DTC_CLR=1\n")
+                append("RPM=0\n")
+                append("RAIL=0\n")
+                append("SPEED=0\n")
+            }
+        }
+        sendBatchToBt(
+            batchPayload = payload,
+            logLabel = "RESET STOP -> RPM:0 -> FRP:0 -> VSS:0"
+        )
+    }
+
+    /**
+     * Per-channel 60ms throttle for 9600-baud HC-05 UART protection.
+     * Enforces at least SLIDER_THROTTLE_MS between packets per channel while always
+     * scheduling a trailing flush so final slider position reaches hardware.
+     */
+    private fun sendThrottledChannel(
+        channel: String,
+        wireLine: String,
+        displayLabel: String,
+        forceImmediate: Boolean
+    ) {
+        val now = System.currentTimeMillis()
+        val lastSent = lastChannelTxTimeMs[channel] ?: 0L
+        val elapsed = now - lastSent
+
+        if (forceImmediate || elapsed >= SLIDER_THROTTLE_MS) {
+            pendingChannelFlushJobs.remove(channel)?.cancel()
+            lastChannelTxTimeMs[channel] = now
+            sendLineToBt(wireLine = wireLine, displayLabel = displayLabel)
+        } else {
+            val remainingDelay = (SLIDER_THROTTLE_MS - elapsed).coerceAtLeast(10L)
+            pendingChannelFlushJobs.remove(channel)?.cancel()
+            pendingChannelFlushJobs[channel] = scope.launch {
+                delay(remainingDelay)
+                lastChannelTxTimeMs[channel] = System.currentTimeMillis()
+                sendLineToBt(wireLine = wireLine, displayLabel = displayLabel)
+            }
+        }
     }
 
     private fun sendLineToBt(wireLine: String, displayLabel: String) {
@@ -625,7 +781,26 @@ class Hc05BluetoothController(private val context: Context) {
                     }
                     _packetsSentCount.value += 1
                     appendLog("TX -> $displayLabel")
-                } catch (e: IOException) {
+                } catch (_: IOException) {
+                    disconnectInternal()
+                    _connectionState.value = BtConnectionState.Error("Bluetooth link lost")
+                }
+            }
+        }
+    }
+
+    private fun sendBatchToBt(batchPayload: String, logLabel: String) {
+        scope.launch {
+            val stream = outputStream
+            if (stream != null && _connectionState.value is BtConnectionState.Connected) {
+                try {
+                    withContext(Dispatchers.IO) {
+                        stream.write(batchPayload.toByteArray(Charsets.US_ASCII))
+                        stream.flush()
+                    }
+                    _packetsSentCount.value += 1
+                    appendLog("TX -> $logLabel")
+                } catch (_: IOException) {
                     disconnectInternal()
                     _connectionState.value = BtConnectionState.Error("Bluetooth link lost")
                 }
@@ -634,6 +809,7 @@ class Hc05BluetoothController(private val context: Context) {
     }
 
     fun sendEcuFrame(
+        arduinoVehId: Int,
         internalCrankPattern: String,
         rpm: Int,
         railBar: Int,
@@ -647,6 +823,24 @@ class Hc05BluetoothController(private val context: Context) {
         isRunning: Boolean
     ) {
         val mode = _packetMode.value
+        val camFlag = if (camSyncEnabled) 1 else 0
+        if (mode == SerialPacketMode.ArduinoColonCommands) {
+            val batchPayload = buildString {
+                append("VEH:$arduinoVehId\n")
+                append("CAM:$camFlag\n")
+                append("RPM:$rpm\n")
+                append("FRP:$railBar\n")
+                append("ECT:$ectCelsius\n")
+                append("VSS:$speedKmh\n")
+                append(if (isRunning) "START\n" else "STOP\n")
+            }
+            sendBatchToBt(
+                batchPayload = batchPayload,
+                logLabel = "ECU VEH:$arduinoVehId RPM:$rpm FRP:$railBar ${if (isRunning) "START" else "STOP"}"
+            )
+            return
+        }
+
         if (mode == SerialPacketMode.KeyValueCommands) {
             val batchPayload = buildString {
                 append("RPM=$rpm\n")
@@ -658,26 +852,14 @@ class Hc05BluetoothController(private val context: Context) {
                 append("MAF=$mafGramsSec\n")
                 append(if (isRunning) "START\n" else "STOP\n")
             }
-            scope.launch {
-                val stream = outputStream
-                if (stream != null && _connectionState.value is BtConnectionState.Connected) {
-                    try {
-                        withContext(Dispatchers.IO) {
-                            stream.write(batchPayload.toByteArray(Charsets.US_ASCII))
-                            stream.flush()
-                        }
-                        _packetsSentCount.value += 1
-                    } catch (_: IOException) {
-                        disconnectInternal()
-                        _connectionState.value = BtConnectionState.Error("Bluetooth link lost")
-                    }
-                }
-            }
+            sendBatchToBt(
+                batchPayload = batchPayload,
+                logLabel = "LEGACY ECU RPM=$rpm RAIL=$railBar ${if (isRunning) "START" else "STOP"}"
+            )
             return
         }
 
         val runFlag = if (isRunning) 1 else 0
-        val camFlag = if (camSyncEnabled) 1 else 0
         val injFlag = if (injectorPulseEnabled) 1 else 0
 
         val wirePacket = when (mode) {
@@ -685,6 +867,7 @@ class Hc05BluetoothController(private val context: Context) {
                 "\$$internalCrankPattern,$rpm,$railBar,$ectCelsius,$speedKmh,$accelPercent,$boostMapKpa,$mafGramsSec,$camFlag,$injFlag,$runFlag\n"
             SerialPacketMode.Standard6Field ->
                 "\$$internalCrankPattern,$rpm,$accelPercent,$railBar,$ectCelsius,$runFlag\n"
+            SerialPacketMode.ArduinoColonCommands,
             SerialPacketMode.KeyValueCommands -> ""
         }
 
@@ -692,7 +875,7 @@ class Hc05BluetoothController(private val context: Context) {
     }
 
     /**
-     * Sensor-only stimulation frame (NO Crank RPM, NO Cam Sync, NO crank tooth pattern).
+     * Sensor-only stimulation frame (NO Crank RPM, NO Cam Sync).
      * Sends only the user-ticked sensors and START/STOP flag.
      */
     fun sendSensorOnlyFrame(
@@ -704,31 +887,20 @@ class Hc05BluetoothController(private val context: Context) {
         mafGramsSec: Int,
         isRunning: Boolean
     ) {
+        val useColon = useColonFormat()
         val payload = buildString {
-            append("SENSOR_MODE=1\n")
-            if ("rail" in selectedSensors) append("RAIL=$railBar\n")
-            if ("ect" in selectedSensors) append("ECT=$ectCelsius\n")
-            if ("speed" in selectedSensors) append("SPEED=$speedKmh\n")
-            if ("map" in selectedSensors) append("MAP=$boostMapKpa\n")
-            if ("maf" in selectedSensors) append("MAF=$mafGramsSec\n")
+            append(if (useColon) "CAM:0\nRPM:0\n" else "SENSOR_MODE=1\n")
+            if ("rail" in selectedSensors) append(if (useColon) "FRP:$railBar\n" else "RAIL=$railBar\n")
+            if ("ect" in selectedSensors) append(if (useColon) "ECT:$ectCelsius\n" else "ECT=$ectCelsius\n")
+            if ("speed" in selectedSensors) append(if (useColon) "VSS:$speedKmh\n" else "SPEED=$speedKmh\n")
+            if ("map" in selectedSensors) append(if (useColon) "MAP:$boostMapKpa\n" else "MAP=$boostMapKpa\n")
+            if ("maf" in selectedSensors) append(if (useColon) "MAF:$mafGramsSec\n" else "MAF=$mafGramsSec\n")
             append(if (isRunning) "START\n" else "STOP\n")
         }
-        scope.launch {
-            val stream = outputStream
-            if (stream != null && _connectionState.value is BtConnectionState.Connected) {
-                try {
-                    withContext(Dispatchers.IO) {
-                        stream.write(payload.toByteArray(Charsets.US_ASCII))
-                        stream.flush()
-                    }
-                    _packetsSentCount.value += 1
-                    appendLog("TX -> SENSOR(${selectedSensors.joinToString(",")}) ${if (isRunning) "START" else "STOP"}")
-                } catch (_: IOException) {
-                    disconnectInternal()
-                    _connectionState.value = BtConnectionState.Error("Bluetooth link lost")
-                }
-            }
-        }
+        sendBatchToBt(
+            batchPayload = payload,
+            logLabel = "SENSOR(${selectedSensors.joinToString(",")}) ${if (isRunning) "START" else "STOP"}"
+        )
     }
 
     fun clearLogs() {

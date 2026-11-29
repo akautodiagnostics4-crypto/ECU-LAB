@@ -69,10 +69,13 @@ import com.example.ui.theme.WarningAmber
 fun vehiclePreviewDrawable(vehicle: VehicleModel): Int {
     return when (vehicle.id) {
         "tata_intra_v30_v50" -> R.drawable.vehicle_tata_intra
-        "mahindra_bolero_pickup" -> R.drawable.vehicle_mahindra_pickup
+        "mahindra_bolero_pickup",
+        "mahindra_bolero_bs6_md1" -> R.drawable.vehicle_mahindra_pickup
         "mahindra_bolero_camper" -> R.drawable.vehicle_mahindra_bolero
-        "mahindra_supro" -> R.drawable.vehicle_mahindra_supro
-        "mahindra_jeeto" -> R.drawable.vehicle_mahindra_jeeto
+        "mahindra_supro",
+        "mahindra_supro_bs6" -> R.drawable.vehicle_mahindra_supro
+        "mahindra_jeeto",
+        "mahindra_jeeto_3cy" -> R.drawable.vehicle_mahindra_jeeto
         "mahindra_maxximo" -> R.drawable.vehicle_mahindra_maxximo
         "mahindra_loadking_optimo" -> R.drawable.vehicle_mahindra_loadking
         "mahindra_furio_7" -> R.drawable.vehicle_mahindra_furio7
@@ -80,11 +83,15 @@ fun vehiclePreviewDrawable(vehicle: VehicleModel): Int {
         "ashok_leyland_bada_dost" -> R.drawable.vehicle_ashok_bada_dost
         "ashok_leyland_saathi" -> R.drawable.vehicle_ashok_saathi
         else -> when (vehicle.visualType) {
+            VehicleVisualType.CAR_HATCH,
+            VehicleVisualType.CAR_SEDAN -> R.drawable.img_car_front_glow_1794742208220
             VehicleVisualType.MINI_TRUCK -> R.drawable.img_lcv_minitruck_ace_1794745518081
             VehicleVisualType.PICKUP -> R.drawable.img_lcv_pickup_bolero_1794745518078
             VehicleVisualType.VAN -> R.drawable.img_lcv_force_traveller_1794749348476
-            VehicleVisualType.SUV -> R.drawable.img_lcv_utility_camper_1794749350453
-            VehicleVisualType.COMMERCIAL_TRUCK -> R.drawable.img_lcv_indian_truck_1794749348585
+            VehicleVisualType.SUV -> R.drawable.img_vehicle_suv_bench_1794742208615
+            VehicleVisualType.COMMERCIAL_TRUCK -> R.drawable.img_vehicle_truck_bench_1794742209701
+            VehicleVisualType.BUS -> R.drawable.img_category_bus_1794747200488
+            VehicleVisualType.TRIGGER_WHEEL -> R.drawable.img_ecu_hardware_box_1794742207159
         }
     }
 }
@@ -98,6 +105,7 @@ fun isLightStudioVehicleDrawable(vehicle: VehicleModel): Boolean {
         "tata_intra_v30_v50",
         "mahindra_bolero_camper",
         "mahindra_jeeto",
+        "mahindra_jeeto_3cy",
         "mahindra_maxximo",
         "mahindra_furio_7",
         "mahindra_loadking_optimo",
@@ -638,6 +646,100 @@ fun VehicleBrandBadge(
                     end = Offset(w * 0.86f, h * 0.32f),
                     strokeWidth = 2.3.dp.toPx(),
                     cap = StrokeCap.Round
+                )
+            }
+
+            upper.contains("RENAULT") -> {
+                // Renault Diamond Lozenge in Brushed Gold & Dark Gunmetal
+                val diamond = Path().apply {
+                    moveTo(cx, h * 0.10f)
+                    lineTo(w * 0.82f, cy)
+                    lineTo(cx, h * 0.90f)
+                    lineTo(w * 0.18f, cy)
+                    close()
+                }
+                val innerDiamond = Path().apply {
+                    moveTo(cx, h * 0.28f)
+                    lineTo(w * 0.65f, cy)
+                    lineTo(cx, h * 0.72f)
+                    lineTo(w * 0.35f, cy)
+                    close()
+                }
+                drawPath(
+                    path = diamond,
+                    brush = Brush.verticalGradient(listOf(Color(0xFFFFD54F), Color(0xFFFFA000)))
+                )
+                drawPath(path = innerDiamond, color = Color(0xFF0A1224))
+            }
+
+            upper.contains("FORD") -> {
+                // Ford Iconic Blue Oval
+                drawOval(
+                    brush = Brush.verticalGradient(listOf(Color(0xFF1565C0), Color(0xFF002F6C))),
+                    topLeft = Offset(w * 0.04f, h * 0.18f),
+                    size = Size(w * 0.92f, h * 0.64f)
+                )
+                drawOval(
+                    color = TitaniumSilver,
+                    topLeft = Offset(w * 0.04f, h * 0.18f),
+                    size = Size(w * 0.92f, h * 0.64f),
+                    style = Stroke(width = 1.6.dp.toPx())
+                )
+                val fWave = Path().apply {
+                    moveTo(w * 0.30f, h * 0.38f)
+                    lineTo(w * 0.66f, h * 0.38f)
+                    moveTo(w * 0.38f, h * 0.38f)
+                    lineTo(w * 0.32f, h * 0.66f)
+                    moveTo(w * 0.35f, h * 0.52f)
+                    lineTo(w * 0.58f, h * 0.52f)
+                }
+                drawPath(
+                    path = fWave,
+                    color = TextWhite,
+                    style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                )
+            }
+
+            upper.contains("CUMMINS") -> {
+                // Cummins Crimson Shield + Bold White C
+                drawRoundRect(
+                    brush = Brush.verticalGradient(listOf(Color(0xFFE53935), Color(0xFFB71C1C))),
+                    topLeft = Offset(w * 0.06f, h * 0.08f),
+                    size = Size(w * 0.88f, h * 0.84f),
+                    cornerRadius = CornerRadius(7.dp.toPx())
+                )
+                drawArc(
+                    color = TextWhite,
+                    startAngle = 45f,
+                    sweepAngle = 270f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.24f, h * 0.24f),
+                    size = Size(w * 0.52f, h * 0.52f),
+                    style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
+                )
+            }
+
+            upper.contains("GENERIC") -> {
+                // Generic Toothed Reluctor Ring with Missing Tooth Gap
+                drawCircle(
+                    color = Color(0xFF0A1426),
+                    radius = w * 0.44f,
+                    center = Offset(cx, cy)
+                )
+                drawArc(
+                    color = CyanGlow,
+                    startAngle = 25f,
+                    sweepAngle = 310f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.14f, h * 0.14f),
+                    size = Size(w * 0.72f, h * 0.72f),
+                    style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Butt)
+                )
+                drawCircle(
+                    color = TitaniumSilver,
+                    radius = w * 0.14f,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 1.8.dp.toPx())
                 )
             }
 

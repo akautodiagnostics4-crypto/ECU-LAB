@@ -154,7 +154,7 @@ fun HomeScreen(
             // Option 1: ECU STIMULATION (with ECU Image)
             HomeStimulationOptionCard(
                 title = "ECU STIMULATION",
-                subtitle = "Vehicle Category • Cranking Modes • Engine RPM & Sensors",
+                subtitle = "Car • LCV • Truck • Bus • Trigger Wheels & Control Deck",
                 badgeText = "CRANK + CAM + SENSORS",
                 imageResId = R.drawable.img_ecu_hardware_box_1794742207159,
                 accentColor = CyanGlow,
@@ -165,8 +165,8 @@ fun HomeScreen(
             // Option 2: SENSOR STIMULATION (with Sensor Image)
             HomeStimulationOptionCard(
                 title = "SENSOR STIMULATION",
-                subtitle = "Rail Pressure • Coolant Temp • Speed • Boost MAP • Air Mass",
-                badgeText = "DUAL SENSOR OUTPUT (NO CRANK/CAM)",
+                subtitle = "Rail Pressure (FRP) • Coolant Temp • Speed • Boost MAP • Air Mass",
+                badgeText = "MULTI-SENSOR OUTPUT (NO CRANK/CAM)",
                 imageResId = R.drawable.img_sensor_stimulation_card_1794745516868,
                 accentColor = SignalGreen,
                 testTag = "home_sensor_stimulation_card",

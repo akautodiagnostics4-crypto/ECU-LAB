@@ -50,8 +50,8 @@ enum class ObdFaultCode(
         targetSensor = StimulableSensor.RAIL_PRESSURE,
         severity = ObdFaultSeverity.CRITICAL,
         triggersLimpMode = true,
-        simulatedSensorValue = 1150,
-        faultConditionSummary = "Spikes Rail Pressure to 1150 bar",
+        simulatedSensorValue = 1650,
+        faultConditionSummary = "Spikes Rail Pressure to 1650 bar",
         expectedEcuResponse = "MIL ON • Opens rail pressure relief, cuts injector duration / engine shutdown risk"
     ),
     P0193_RAIL_CIRCUIT_HIGH(
@@ -61,8 +61,8 @@ enum class ObdFaultCode(
         targetSensor = StimulableSensor.RAIL_PRESSURE,
         severity = ObdFaultSeverity.CRITICAL,
         triggersLimpMode = true,
-        simulatedSensorValue = 1200,
-        faultConditionSummary = "Forces Rail Sensor to 1200 bar (5V open/short)",
+        simulatedSensorValue = 1800,
+        faultConditionSummary = "Forces Rail Sensor to 1800 bar (4.50V open/short)",
         expectedEcuResponse = "MIL ON • Switches to open-loop rail fallback pressure & limp mode"
     ),
     P0118_ECT_CIRCUIT_HIGH(
@@ -72,8 +72,8 @@ enum class ObdFaultCode(
         targetSensor = StimulableSensor.COOLANT_TEMP,
         severity = ObdFaultSeverity.WARNING,
         triggersLimpMode = false,
-        simulatedSensorValue = 0,
-        faultConditionSummary = "Forces ECT reading to 0 °C (open circuit)",
+        simulatedSensorValue = -10,
+        faultConditionSummary = "Forces ECT reading to -10 °C (open circuit)",
         expectedEcuResponse = "MIL ON • Activates cold-start glow strategy & forces cooling fan ON"
     ),
     P0117_ECT_CIRCUIT_LOW(
@@ -83,8 +83,8 @@ enum class ObdFaultCode(
         targetSensor = StimulableSensor.COOLANT_TEMP,
         severity = ObdFaultSeverity.CRITICAL,
         triggersLimpMode = true,
-        simulatedSensorValue = 125,
-        faultConditionSummary = "Drives ECT to 125 °C (overheat / short to ground)",
+        simulatedSensorValue = 120,
+        faultConditionSummary = "Drives ECT to 120 °C (overheat / short to ground)",
         expectedEcuResponse = "MIL ON • Overheat protection derate, cooling fan 100%, A/C compressor cut"
     ),
     P0237_BOOST_LOW(

@@ -37,11 +37,8 @@ enum class BootStage {
 enum class AppRoute {
     Home,
     EcuCategories,
-    ComingSoonBrands,
-    LcvBrands,
-    LcvVehicles,
-    EcuCrankingSetup,
-    EcuRunPage,
+    CategoryVehicles,
+    EcuControlDeck,
     SensorStimulation,
     BluetoothDevices,
     SavedPresets,
@@ -73,24 +70,28 @@ data class EcuControlUiState(
     val bootStage: BootStage = BootStage.LogoSplash,
     val currentRoute: AppRoute = AppRoute.Home,
     val selectedCategory: VehicleCategoryType = VehicleCategoryType.LCV,
-    val selectedLcvBrand: String = "TATA",
+    val selectedBrandFilter: String = "ALL",
+    val vehicleSearchQuery: String = "",
     val selectedVehicle: VehicleModel = VehicleCatalog.allVehicles.first(),
-    val selectedCrankingMode: CrankingModePreset = CrankingModePreset.MODE_1,
-    val ecuPickedSensors: Set<StimulableSensor> = setOf(StimulableSensor.RAIL_PRESSURE),
+    val selectedCrankingMode: CrankingModePreset = CrankingModePreset.MODE_2,
+    val ecuPickedSensors: Set<StimulableSensor> = setOf(
+        StimulableSensor.RAIL_PRESSURE,
+        StimulableSensor.COOLANT_TEMP
+    ),
     val sensorStimulationTicked: Set<StimulableSensor> = setOf(
         StimulableSensor.RAIL_PRESSURE,
         StimulableSensor.COOLANT_TEMP
     ),
     val isSignalRunning: Boolean = false,
     val isSensorStimulationRunning: Boolean = false,
-    val rpm: Int = CrankingModePreset.MODE_1.rpm,           // 200 to 2500 rpm (0 on reset)
-    val railPressure: Int = CrankingModePreset.MODE_1.railBar, // 0 to 1200 bar
-    val ectTemp: Int = 88,                                  // 0 to 125 °C
-    val vehicleSpeed: Int = 40,                             // 0 to 220 km/h
-    val accelerator: Int = 0,                               // 0 to 100 %
-    val boostMapKpa: Int = 130,                             // 100 to 300 kPa
-    val mafGramsSec: Int = 35,                              // 0 to 500 g/s
-    val camSyncEnabled: Boolean = true,
+    val rpm: Int = CrankingModePreset.MODE_2.rpm,            // 0 to 4500 RPM
+    val railPressure: Int = CrankingModePreset.MODE_2.railBar, // 0 to 1800 bar
+    val ectTemp: Int = 85,                                   // -10 to 120 °C
+    val vehicleSpeed: Int = 40,                              // 0 to 160 km/h
+    val accelerator: Int = 0,                                // 0 to 100 %
+    val boostMapKpa: Int = 130,                              // 100 to 300 kPa
+    val mafGramsSec: Int = 35,                               // 0 to 500 g/s
+    val camSyncEnabled: Boolean = VehicleCatalog.allVehicles.first().defaultCamSync,
     val injectorPulseEnabled: Boolean = true,
     val accentTheme: AccentColorTheme = AccentColorTheme.CyberBlue,
     val activeObdFaults: Set<ObdFaultCode> = emptySet(),
@@ -105,17 +106,17 @@ data class EcuControlUiState(
 class EcuLabViewModel(application: Application) : AndroidViewModel(application) {
 
     companion object {
-        const val RPM_MIN = 200
-        const val RPM_MAX = 2500
+        const val RPM_MIN = 0
+        const val RPM_MAX = 4500
 
         const val RAIL_MIN = 0
-        const val RAIL_MAX = 1200
+        const val RAIL_MAX = 1800
 
-        const val ECT_MIN = 0
-        const val ECT_MAX = 125
+        const val ECT_MIN = -10
+        const val ECT_MAX = 120
 
         const val SPEED_MIN = 0
-        const val SPEED_MAX = 220
+        const val SPEED_MAX = 160
 
         const val ACCEL_MIN = 0
         const val ACCEL_MAX = 100
@@ -167,7 +168,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         runBootSequence()
-        observeBluetoothDisconnectSafety()
+        observeBluetoothConnectionLifecycle()
     }
 
     private fun runBootSequence() {
@@ -188,15 +189,18 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /**
-     * Strict safety requirement:
-     * "if Bluetooth disconnect cranking and stimulation should be stopped"
+     * Observes Bluetooth connection state:
+     * - Auto-syncs active vehicle, CAM state, RPM, FRP, ECT, and VSS on connect
+     * - Immediately stops cranking and stimulation on disconnect for safety
      */
-    private fun observeBluetoothDisconnectSafety() {
+    private fun observeBluetoothConnectionLifecycle() {
         viewModelScope.launch {
             var wasConnected = false
             bluetoothController.connectionState.collect { btState ->
                 val isNowConnected = btState is BtConnectionState.Connected
-                if (wasConnected && !isNowConnected) {
+                if (!wasConnected && isNowConnected) {
+                    syncCurrentStateToArduino()
+                } else if (wasConnected && !isNowConnected) {
                     val hadRunning = _uiState.value.isSignalRunning || _uiState.value.isSensorStimulationRunning
                     if (hadRunning) {
                         _uiState.update {
@@ -211,6 +215,18 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
                 wasConnected = isNowConnected
             }
         }
+    }
+
+    private fun syncCurrentStateToArduino() {
+        val s = _uiState.value
+        bluetoothController.syncBenchStateOnConnect(
+            arduinoVehId = s.selectedVehicle.arduinoVehId,
+            camSyncEnabled = s.camSyncEnabled,
+            rpm = s.rpm,
+            frpBar = s.railPressure,
+            ectCelsius = s.ectTemp,
+            vssKmh = s.vehicleSpeed
+        )
     }
 
     fun tryBluetoothAutoConnect() {
@@ -250,8 +266,11 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
         navigateTo(AppRoute.EcuCategories)
     }
 
+    fun openControlDeckDirect() {
+        navigateTo(AppRoute.EcuControlDeck)
+    }
+
     fun openSensorStimulation() {
-        // Ensure ECU cranking is stopped when entering Sensor-only stimulation
         if (_uiState.value.isSignalRunning) {
             stopEcuStimulationInternal()
         }
@@ -259,27 +278,39 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun selectVehicleCategory(category: VehicleCategoryType) {
-        _uiState.update { it.copy(selectedCategory = category) }
-        if (category.isComingSoon) {
-            navigateTo(AppRoute.ComingSoonBrands)
-        } else {
-            navigateTo(AppRoute.LcvBrands)
+        _uiState.update {
+            it.copy(
+                selectedCategory = category,
+                selectedBrandFilter = "ALL",
+                vehicleSearchQuery = ""
+            )
         }
+        navigateTo(AppRoute.CategoryVehicles)
     }
 
-    fun selectLcvBrand(brand: String) {
-        _uiState.update { it.copy(selectedLcvBrand = brand) }
-        navigateTo(AppRoute.LcvVehicles)
+    fun selectBrandFilter(brand: String) {
+        _uiState.update { it.copy(selectedBrandFilter = brand) }
     }
 
-    fun selectLcvVehicle(vehicle: VehicleModel) {
+    fun updateVehicleSearchQuery(query: String) {
+        _uiState.update { it.copy(vehicleSearchQuery = query) }
+    }
+
+    fun selectVehicle(vehicle: VehicleModel) {
+        val nextRpm = vehicle.defaultRpm.coerceIn(RPM_MIN, RPM_MAX)
+        val nextRail = vehicle.defaultRail.coerceIn(RAIL_MIN, RAIL_MAX)
+        val nextEct = vehicle.defaultEct.coerceIn(ECT_MIN, ECT_MAX)
+        val nextSpeed = vehicle.defaultSpeed.coerceIn(SPEED_MIN, SPEED_MAX)
+
         _uiState.update {
             it.copy(
                 selectedVehicle = vehicle,
-                selectedCrankingMode = CrankingModePreset.MODE_1,
-                rpm = CrankingModePreset.MODE_1.rpm,
-                railPressure = CrankingModePreset.MODE_1.railBar,
-                ectTemp = vehicle.defaultEct.coerceIn(ECT_MIN, ECT_MAX),
+                selectedBrandFilter = vehicle.brand,
+                selectedCrankingMode = CrankingModePreset.MODE_2,
+                rpm = nextRpm,
+                railPressure = nextRail,
+                ectTemp = nextEct,
+                vehicleSpeed = nextSpeed,
                 boostMapKpa = vehicle.defaultBoostMap.coerceIn(MAP_MIN, MAP_MAX),
                 mafGramsSec = vehicle.defaultMaf.coerceIn(MAF_MIN, MAF_MAX),
                 camSyncEnabled = vehicle.defaultCamSync,
@@ -287,23 +318,35 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
                 activeObdFaults = emptySet()
             )
         }
-        navigateTo(AppRoute.EcuCrankingSetup)
+
+        if (bluetoothController.connectionState.value is BtConnectionState.Connected) {
+            bluetoothController.sendVehicleSelectCommand(vehicle.arduinoVehId)
+            bluetoothController.sendCamSyncCommand(vehicle.defaultCamSync)
+        }
+
+        navigateTo(AppRoute.EcuControlDeck)
     }
 
     fun selectCrankingMode(mode: CrankingModePreset) {
+        val nextRpm = if (mode == CrankingModePreset.CUSTOM) _uiState.value.rpm else mode.rpm.coerceIn(RPM_MIN, RPM_MAX)
+        val nextRail = if (mode == CrankingModePreset.CUSTOM) _uiState.value.railPressure else mode.railBar.coerceIn(RAIL_MIN, RAIL_MAX)
+
         _uiState.update {
-            if (mode == CrankingModePreset.CUSTOM) {
-                it.copy(selectedCrankingMode = CrankingModePreset.CUSTOM)
-            } else {
-                it.copy(
-                    selectedCrankingMode = mode,
-                    rpm = mode.rpm,
-                    railPressure = mode.railBar
-                )
-            }
+            it.copy(
+                selectedCrankingMode = mode,
+                rpm = nextRpm,
+                railPressure = nextRail
+            )
         }
-        if (_uiState.value.isSignalRunning) {
-            transmitEcuFrame()
+        if (bluetoothController.connectionState.value is BtConnectionState.Connected && mode != CrankingModePreset.CUSTOM) {
+            if (bluetoothController.packetMode.value == SerialPacketMode.ArduinoColonCommands ||
+                bluetoothController.packetMode.value == SerialPacketMode.KeyValueCommands
+            ) {
+                bluetoothController.sendRpmCommand(nextRpm, immediate = true)
+                bluetoothController.sendRailCommand(nextRail, immediate = true)
+            } else if (_uiState.value.isSignalRunning) {
+                transmitEcuFrame()
+            }
         }
     }
 
@@ -317,18 +360,10 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(ecuPickedSensors = current) }
     }
 
-    fun proceedToEcuStartPage() {
-        navigateTo(AppRoute.EcuRunPage)
-    }
-
     fun setShowObdFaultSheet(show: Boolean) {
         _uiState.update { it.copy(showObdFaultSheet = show) }
     }
 
-    /**
-     * Injects or clears an individual OBD-II sensor/cranking fault inside ECU Stimulation mode.
-     * When injected, applies the corresponding simulated sensor failure value and notifies connected hardware.
-     */
     fun toggleObdFault(fault: ObdFaultCode) {
         val current = _uiState.value
         val nextFaults = current.activeObdFaults.toMutableSet()
@@ -483,9 +518,6 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    /**
-     * Toggle Tick button in Sensor Stimulation category (allows selecting any number of sensors).
-     */
     fun toggleSensorStimulationTick(sensor: StimulableSensor) {
         val current = _uiState.value.sensorStimulationTicked.toMutableSet()
         if (sensor in current) {
@@ -511,13 +543,13 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun updateSensorValue(sensor: StimulableSensor, newVal: Int) {
+    fun updateSensorValue(sensor: StimulableSensor, newVal: Int, immediate: Boolean = false) {
         when (sensor) {
-            StimulableSensor.RAIL_PRESSURE -> updateRailPressure(newVal)
-            StimulableSensor.COOLANT_TEMP -> updateEctTemp(newVal)
-            StimulableSensor.VEHICLE_SPEED -> updateVehicleSpeed(newVal)
-            StimulableSensor.BOOST_PRESSURE -> updateBoostMap(newVal)
-            StimulableSensor.AIR_MASS -> updateMaf(newVal)
+            StimulableSensor.RAIL_PRESSURE -> updateRailPressure(newVal, immediate)
+            StimulableSensor.COOLANT_TEMP -> updateEctTemp(newVal, immediate)
+            StimulableSensor.VEHICLE_SPEED -> updateVehicleSpeed(newVal, immediate)
+            StimulableSensor.BOOST_PRESSURE -> updateBoostMap(newVal, immediate)
+            StimulableSensor.AIR_MASS -> updateMaf(newVal, immediate)
         }
     }
 
@@ -532,7 +564,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun updateRpm(newRpm: Int) {
+    fun updateRpm(newRpm: Int, immediate: Boolean = false) {
         val clamped = newRpm.coerceIn(RPM_MIN, RPM_MAX)
         _uiState.update {
             it.copy(
@@ -541,25 +573,27 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
         if (_uiState.value.isSignalRunning) {
-            if (bluetoothController.packetMode.value == SerialPacketMode.KeyValueCommands) {
-                bluetoothController.sendRpmCommand(clamped)
+            val mode = bluetoothController.packetMode.value
+            if (mode == SerialPacketMode.ArduinoColonCommands || mode == SerialPacketMode.KeyValueCommands) {
+                bluetoothController.sendRpmCommand(clamped, immediate = immediate)
             } else {
                 transmitEcuFrame()
             }
         }
     }
 
-    fun updateRailPressure(newRail: Int) {
+    fun updateRailPressure(newRail: Int, immediate: Boolean = false) {
         val clamped = newRail.coerceIn(RAIL_MIN, RAIL_MAX)
         _uiState.update {
             it.copy(
                 railPressure = clamped,
-                selectedCrankingMode = if (it.currentRoute == AppRoute.EcuCrankingSetup) CrankingModePreset.CUSTOM else it.selectedCrankingMode
+                selectedCrankingMode = if (it.currentRoute == AppRoute.EcuControlDeck) CrankingModePreset.CUSTOM else it.selectedCrankingMode
             )
         }
         if (_uiState.value.isSignalRunning || _uiState.value.isSensorStimulationRunning) {
-            if (bluetoothController.packetMode.value == SerialPacketMode.KeyValueCommands) {
-                bluetoothController.sendRailCommand(clamped)
+            val mode = bluetoothController.packetMode.value
+            if (mode == SerialPacketMode.ArduinoColonCommands || mode == SerialPacketMode.KeyValueCommands) {
+                bluetoothController.sendRailCommand(clamped, immediate = immediate)
             } else if (_uiState.value.isSensorStimulationRunning) {
                 transmitSensorOnlyFrame()
             } else {
@@ -568,12 +602,13 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun updateEctTemp(newEct: Int) {
+    fun updateEctTemp(newEct: Int, immediate: Boolean = false) {
         val clamped = newEct.coerceIn(ECT_MIN, ECT_MAX)
         _uiState.update { it.copy(ectTemp = clamped) }
         if (_uiState.value.isSignalRunning || _uiState.value.isSensorStimulationRunning) {
-            if (bluetoothController.packetMode.value == SerialPacketMode.KeyValueCommands) {
-                bluetoothController.sendEctCommand(clamped)
+            val mode = bluetoothController.packetMode.value
+            if (mode == SerialPacketMode.ArduinoColonCommands || mode == SerialPacketMode.KeyValueCommands) {
+                bluetoothController.sendEctCommand(clamped, immediate = immediate)
             } else if (_uiState.value.isSensorStimulationRunning) {
                 transmitSensorOnlyFrame()
             } else {
@@ -582,12 +617,13 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun updateVehicleSpeed(newSpeed: Int) {
+    fun updateVehicleSpeed(newSpeed: Int, immediate: Boolean = false) {
         val clamped = newSpeed.coerceIn(SPEED_MIN, SPEED_MAX)
         _uiState.update { it.copy(vehicleSpeed = clamped) }
         if (_uiState.value.isSignalRunning || _uiState.value.isSensorStimulationRunning) {
-            if (bluetoothController.packetMode.value == SerialPacketMode.KeyValueCommands) {
-                bluetoothController.sendSpeedCommand(clamped)
+            val mode = bluetoothController.packetMode.value
+            if (mode == SerialPacketMode.ArduinoColonCommands || mode == SerialPacketMode.KeyValueCommands) {
+                bluetoothController.sendSpeedCommand(clamped, immediate = immediate)
             } else if (_uiState.value.isSensorStimulationRunning) {
                 transmitSensorOnlyFrame()
             } else {
@@ -596,12 +632,13 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun updateBoostMap(newMapKpa: Int) {
+    fun updateBoostMap(newMapKpa: Int, immediate: Boolean = false) {
         val clamped = newMapKpa.coerceIn(MAP_MIN, MAP_MAX)
         _uiState.update { it.copy(boostMapKpa = clamped) }
         if (_uiState.value.isSignalRunning || _uiState.value.isSensorStimulationRunning) {
-            if (bluetoothController.packetMode.value == SerialPacketMode.KeyValueCommands) {
-                bluetoothController.sendMapCommand(clamped)
+            val mode = bluetoothController.packetMode.value
+            if (mode == SerialPacketMode.ArduinoColonCommands || mode == SerialPacketMode.KeyValueCommands) {
+                bluetoothController.sendMapCommand(clamped, immediate = immediate)
             } else if (_uiState.value.isSensorStimulationRunning) {
                 transmitSensorOnlyFrame()
             } else {
@@ -610,12 +647,13 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun updateMaf(newMaf: Int) {
+    fun updateMaf(newMaf: Int, immediate: Boolean = false) {
         val clamped = newMaf.coerceIn(MAF_MIN, MAF_MAX)
         _uiState.update { it.copy(mafGramsSec = clamped) }
         if (_uiState.value.isSignalRunning || _uiState.value.isSensorStimulationRunning) {
-            if (bluetoothController.packetMode.value == SerialPacketMode.KeyValueCommands) {
-                bluetoothController.sendMafCommand(clamped)
+            val mode = bluetoothController.packetMode.value
+            if (mode == SerialPacketMode.ArduinoColonCommands || mode == SerialPacketMode.KeyValueCommands) {
+                bluetoothController.sendMafCommand(clamped, immediate = immediate)
             } else if (_uiState.value.isSensorStimulationRunning) {
                 transmitSensorOnlyFrame()
             } else {
@@ -626,10 +664,11 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
 
     fun toggleCamSync(enabled: Boolean) {
         _uiState.update { it.copy(camSyncEnabled = enabled) }
-        if (_uiState.value.isSignalRunning) {
-            if (bluetoothController.packetMode.value == SerialPacketMode.KeyValueCommands) {
+        if (bluetoothController.connectionState.value is BtConnectionState.Connected) {
+            val mode = bluetoothController.packetMode.value
+            if (mode == SerialPacketMode.ArduinoColonCommands || mode == SerialPacketMode.KeyValueCommands) {
                 bluetoothController.sendCamSyncCommand(enabled)
-            } else {
+            } else if (_uiState.value.isSignalRunning) {
                 transmitEcuFrame()
             }
         }
@@ -638,7 +677,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
     /**
      * ECU Stimulation Start/Stop:
      * - NEVER displays "via Bluetooth"
-     * - If Bluetooth is NOT connected when Start or Stop is tapped, shows "Connect Bluetooth first" error.
+     * - If Bluetooth is NOT connected when Start or Stop is tapped, triggers "Connect Bluetooth first".
      */
     fun toggleEcuStartStop() {
         if (bluetoothController.connectionState.value !is BtConnectionState.Connected) {
@@ -675,11 +714,6 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    /**
-     * Sensor Stimulation Start/Stop (NO Crank / NO Cam):
-     * - Requires 1 or 2 ticked sensors
-     * - If Bluetooth is NOT connected when Start or Stop is tapped, shows "Connect Bluetooth first" error.
-     */
     fun toggleSensorStimulationStartStop() {
         if (bluetoothController.connectionState.value !is BtConnectionState.Connected) {
             _uiState.update {
@@ -694,7 +728,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
 
         if (!_uiState.value.isSensorStimulationRunning && _uiState.value.sensorStimulationTicked.isEmpty()) {
             _uiState.update {
-                it.copy(statusBannerMessage = "Tick 1 or 2 sensors first to start stimulation")
+                it.copy(statusBannerMessage = "Tick sensors first to start stimulation")
             }
             return
         }
@@ -715,7 +749,12 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /**
+     * RESET (0): Stops output, zeros RPM, FRP, VSS, and sensors, clears DTCs,
+     * and sends STOP\n, RPM:0\n, FRP:0\n, VSS:0\n when connected.
+     */
     fun resetAllValuesToZero() {
+        val hadDtcs = _uiState.value.activeObdFaults.isNotEmpty()
         _uiState.update {
             it.copy(
                 rpm = 0,
@@ -732,14 +771,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
         if (bluetoothController.connectionState.value is BtConnectionState.Connected) {
-            bluetoothController.sendStopCommand()
-            bluetoothController.sendObdFaultClearCommand()
-            bluetoothController.sendRpmCommand(0)
-            bluetoothController.sendRailCommand(0)
-            bluetoothController.sendEctCommand(0)
-            bluetoothController.sendSpeedCommand(0)
-            bluetoothController.sendMapCommand(0)
-            bluetoothController.sendMafCommand(0)
+            bluetoothController.sendResetZeroSequence(clearDtc = hadDtcs)
         }
     }
 
@@ -751,10 +783,11 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
         val s = _uiState.value
         val picked = s.ecuPickedSensors
         bluetoothController.sendEcuFrame(
+            arduinoVehId = s.selectedVehicle.arduinoVehId,
             internalCrankPattern = s.selectedVehicle.crankPattern,
             rpm = s.rpm,
-            railBar = if (StimulableSensor.RAIL_PRESSURE in picked) s.railPressure else s.railPressure,
-            ectCelsius = if (StimulableSensor.COOLANT_TEMP in picked) s.ectTemp else 0,
+            railBar = s.railPressure,
+            ectCelsius = if (StimulableSensor.COOLANT_TEMP in picked) s.ectTemp else s.selectedVehicle.defaultEct,
             speedKmh = if (StimulableSensor.VEHICLE_SPEED in picked) s.vehicleSpeed else 0,
             accelPercent = s.accelerator,
             boostMapKpa = if (StimulableSensor.BOOST_PRESSURE in picked) s.boostMapKpa else 100,
@@ -830,7 +863,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update {
             it.copy(
                 selectedVehicle = vehicle,
-                selectedLcvBrand = vehicle.brand,
+                selectedBrandFilter = vehicle.brand,
                 selectedCrankingMode = CrankingModePreset.CUSTOM,
                 rpm = preset.rpm.coerceIn(RPM_MIN, RPM_MAX),
                 railPressure = preset.railPressure.coerceIn(RAIL_MIN, RAIL_MAX),
@@ -841,9 +874,12 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
                 mafGramsSec = preset.mafGramsSec.coerceIn(MAF_MIN, MAF_MAX),
                 camSyncEnabled = preset.camSyncEnabled,
                 injectorPulseEnabled = preset.injectorPulseEnabled,
-                currentRoute = AppRoute.EcuCrankingSetup,
+                currentRoute = AppRoute.EcuControlDeck,
                 statusBannerMessage = "Loaded preset: ${preset.presetName}"
             )
+        }
+        if (bluetoothController.connectionState.value is BtConnectionState.Connected) {
+            bluetoothController.sendVehicleSelectCommand(vehicle.arduinoVehId)
         }
     }
 
@@ -856,7 +892,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
     private fun recordEcuStimulationHistory() {
         val s = _uiState.value
         val pickedSummary = if (s.ecuPickedSensors.isEmpty()) {
-            "No Sensors"
+            "No Extra Sensors"
         } else {
             s.ecuPickedSensors.joinToString(", ") { sensor ->
                 "${sensor.shortLabel}: ${getSensorValue(sensor)} ${sensor.unit}"
@@ -872,7 +908,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
                 StimulationHistoryEntity(
                     modeType = "ECU STIMULATION",
                     vehicleLabel = "${s.selectedVehicle.brand} ${s.selectedVehicle.modelName}",
-                    summary = "${s.selectedCrankingMode.title} • ${s.rpm} RPM • ${s.railPressure} bar • $pickedSummary$dtcSuffix",
+                    summary = "VEH:${s.selectedVehicle.arduinoVehId} • ${s.rpm} RPM • ${s.railPressure} bar • $pickedSummary$dtcSuffix",
                     rpm = s.rpm,
                     railPressure = s.railPressure,
                     sensorCount = s.ecuPickedSensors.size

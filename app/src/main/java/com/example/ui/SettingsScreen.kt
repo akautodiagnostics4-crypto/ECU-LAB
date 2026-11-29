@@ -256,7 +256,7 @@ fun SettingsScreen(
                 )
 
                 Text(
-                    text = "Version : 1.0.0",
+                    text = "Version : 2.0",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary
                 )
@@ -404,7 +404,7 @@ fun ContactScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "AK ECU STIMULATOR • Version 1.0.0",
+                                    text = "AK ECU STIMULATOR • Version 2.0",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = GoldAccent
                                 )

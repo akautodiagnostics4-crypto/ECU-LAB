@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,15 +23,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -61,7 +64,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -76,8 +78,6 @@ import com.example.ui.theme.CardElevatedSurface
 import com.example.ui.theme.CyanGlow
 import com.example.ui.theme.DeepObsidian
 import com.example.ui.theme.ElectricBlue
-import com.example.ui.theme.GlossBlueBottom
-import com.example.ui.theme.GlossBlueTop
 import com.example.ui.theme.GlossGreenBottom
 import com.example.ui.theme.GlossGreenTop
 import com.example.ui.theme.GlossRedBottom
@@ -102,44 +102,48 @@ import com.example.viewmodel.EcuLabViewModel
 import kotlin.math.roundToInt
 
 /**
- * Step 4 inside ECU STIMULATION:
- * - Selected LCV Vehicle Banner
- * - Cranking Modes:
- *   MODE 1: 300 RPM & Rail 250 bar
- *   MODE 2: 700 RPM & Rail 350 bar
- *   MODE 3: 1200 RPM & Rail 600 bar
- *   CUSTOM: Custom RPM & Rail values
- * - Custom RPM (200 - 2500) & Rail Pressure (0 - 1200 bar) sliders + Cam Sync switch
- * - Pick Sensors section with custom Sensor Logo + Tick toggles + live sensor sliders
- * - CTA: CONTINUE TO START (opens EcuRunOnlyScreen)
+ * Unified Single-Page ECU Control Deck:
+ * - Active Vehicle Banner with VEH:<id> Arduino firmware tag + quick SWITCH button
+ * - Live Running / Ready Status + Arduino RX acknowledgment badge (NEVER displays "via Bluetooth")
+ * - Quick Cranking Modes (MODE 1 / MODE 2 / MODE 3 / CUSTOM) + Cam Sync Switch
+ * - Engine RPM (0 - 4500 RPM) & Rail Pressure FRP (0 - 1800 bar / 0.50V - 4.50V)
+ * - Unrestricted Multi-Sensor Picker & Live Tuning Sliders (ECT -10..120 °C, VSS 0..160 km/h, MAP, MAF)
+ * - OBD-II Diagnostic Fault Injector Strip + Expandable DTC Matrix
+ * - Docked Footer with RESET (0) and START / STOP
  */
 @Composable
-fun EcuCrankingSetupScreen(
+fun EcuControlDeckScreen(
     uiState: EcuControlUiState,
     btState: BtConnectionState,
+    lastArduinoAck: String?,
     onBack: () -> Unit,
     onOpenBluetoothSheet: () -> Unit,
-    onSelectVehicleSwitch: () -> Unit,
+    onSwitchVehicle: () -> Unit,
     onSelectCrankingMode: (CrankingModePreset) -> Unit,
-    onRpmChange: (Int) -> Unit,
-    onRailChange: (Int) -> Unit,
+    onRpmChange: (Int, Boolean) -> Unit,
+    onRailChange: (Int, Boolean) -> Unit,
     onCamSyncToggle: (Boolean) -> Unit,
     onToggleSensorPick: (StimulableSensor) -> Unit,
-    onSensorValueChange: (StimulableSensor, Int) -> Unit,
+    onSensorValueChange: (StimulableSensor, Int, Boolean) -> Unit,
+    onOpenObdFaultSheet: () -> Unit,
     onToggleObdFault: (ObdFaultCode) -> Unit,
     onGenerateRandomObdFault: () -> Unit,
     onClearAllObdFaults: () -> Unit,
-    onProceedToStartPage: () -> Unit,
+    onToggleStartStop: () -> Unit,
     onResetAllToZero: () -> Unit,
     onTapSavePreset: () -> Unit,
     onSavePresetConfirm: (String) -> Unit,
     onDismissSaveDialog: () -> Unit
 ) {
+    val isRunning = uiState.isSignalRunning
+    val frpVoltageText = StimulableSensor.frpVoltageString(uiState.railPressure)
+    var showInlineDtcMatrix by remember { mutableStateOf(false) }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .carbonFiberBackground()
-            .testTag("ecu_cranking_setup_screen"),
+            .testTag("ecu_control_deck_screen"),
         contentAlignment = Alignment.TopCenter
     ) {
         Column(
@@ -148,16 +152,16 @@ fun EcuCrankingSetupScreen(
                 .widthIn(max = 580.dp)
         ) {
             SubScreenTopBar(
-                title = "CRANKING & SENSORS",
+                title = "ECU CONTROL DECK",
                 btState = btState,
                 onBack = onBack,
                 onOpenBluetoothSheet = onOpenBluetoothSheet,
-                backTestTag = "cranking_setup_back_button",
+                backTestTag = "control_deck_back_button",
                 trailingContent = {
                     IconButton(
                         onClick = onTapSavePreset,
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .background(RecessedWell)
                             .border(1.dp, BorderSubtle, CircleShape)
@@ -167,7 +171,7 @@ fun EcuCrankingSetupScreen(
                             imageVector = Icons.Default.Save,
                             contentDescription = "Save ECU Preset",
                             tint = CyanGlow,
-                            modifier = Modifier.size(19.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -180,58 +184,189 @@ fun EcuCrankingSetupScreen(
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Selected LCV Vehicle Banner (No Crank Tooth Pattern shown)
+                // Active Vehicle Banner Card + Live Status & RX Acknowledgment
                 item {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .brushedMetalPanel(cornerRadius = 14.dp, borderColor = BorderSubtle, elevated = true)
-                            .clickable { onSelectVehicleSwitch() }
-                            .padding(10.dp)
-                            .testTag("setup_selected_vehicle_card"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            .brushedMetalPanel(
+                                cornerRadius = 16.dp,
+                                borderColor = if (isRunning) SignalGreen else BorderSubtle,
+                                borderWidth = if (isRunning) 1.5.dp else 1.dp,
+                                elevated = true
+                            )
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        val isLightStudio = isLightStudioVehicleDrawable(uiState.selectedVehicle)
-                        Image(
-                            painter = painterResource(id = vehiclePreviewDrawable(uiState.selectedVehicle)),
-                            contentDescription = uiState.selectedVehicle.modelName,
+                        Row(
                             modifier = Modifier
-                                .width(116.dp)
-                                .height(68.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (isLightStudio) Color.White else RecessedWell)
-                                .border(1.dp, CyanGlow.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
-                                .padding(if (isLightStudio) 3.dp else 0.dp),
-                            contentScale = if (isLightStudio) ContentScale.Fit else ContentScale.Crop
-                        )
+                                .fillMaxWidth()
+                                .clickable { onSwitchVehicle() }
+                                .testTag("deck_selected_vehicle_card"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            val isLightStudio = isLightStudioVehicleDrawable(uiState.selectedVehicle)
+                            Image(
+                                painter = painterResource(id = vehiclePreviewDrawable(uiState.selectedVehicle)),
+                                contentDescription = uiState.selectedVehicle.modelName,
+                                modifier = Modifier
+                                    .width(104.dp)
+                                    .height(64.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isLightStudio) Color.White else RecessedWell)
+                                    .border(1.dp, CyanGlow.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                                    .padding(if (isLightStudio) 3.dp else 0.dp),
+                                contentScale = if (isLightStudio) ContentScale.Fit else ContentScale.Crop
+                            )
 
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                VehicleBrandBadge(brand = uiState.selectedVehicle.brand, sizeDp = 18.dp)
-                                Spacer(modifier = Modifier.width(6.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    VehicleBrandBadge(brand = uiState.selectedVehicle.brand, sizeDp = 18.dp)
+                                    Text(
+                                        text = uiState.selectedVehicle.brand,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = CyanGlow,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(RecessedWell)
+                                            .border(1.dp, CyanGlow.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = "VEH:${uiState.selectedVehicle.arduinoVehId}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TealReadout,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 10.sp
+                                        )
+                                    }
+                                }
                                 Text(
-                                    text = uiState.selectedVehicle.brand,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = CyanGlow,
-                                    fontWeight = FontWeight.Bold
+                                    text = uiState.selectedVehicle.modelName,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = GoldAccent,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = uiState.selectedVehicle.ecuSystem,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Text(
-                                text = uiState.selectedVehicle.modelName,
-                                style = MaterialTheme.typography.titleLarge,
-                                color = GoldAccent,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+
+                            Column(
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(RecessedWell)
+                                    .border(1.dp, CyanGlow.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                                    .clickable { onSwitchVehicle() }
+                                    .padding(horizontal = 10.dp)
+                                    .testTag("switch_vehicle_button"),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.SwapHoriz,
+                                    contentDescription = "Switch Vehicle",
+                                    tint = CyanGlow,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "SWITCH",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = CyanGlow,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 9.sp
+                                )
+                            }
+                        }
+
+                        // Compact Telemetry Readout Strip
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            RunMetricBox("RPM", "${uiState.rpm}", CyanGlow, Modifier.weight(1f))
+                            RunMetricBox(
+                                "FRP",
+                                "${uiState.railPressure} bar • $frpVoltageText",
+                                GoldAccent,
+                                Modifier.weight(1.35f)
                             )
-                            Text(
-                                text = uiState.selectedVehicle.ecuSystem,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                            RunMetricBox(
+                                "SENSORS",
+                                "${uiState.ecuPickedSensors.size} Active",
+                                SignalGreen,
+                                Modifier.weight(0.95f)
                             )
+                        }
+
+                        // Running Status Pill + Live Arduino RX Ack Strip (NO "via Bluetooth")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isRunning) SignalGreenBg else RecessedWell)
+                                    .border(
+                                        1.dp,
+                                        if (isRunning) SignalGreen else BorderSubtle,
+                                        RoundedCornerShape(10.dp)
+                                    )
+                                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                                    .testTag("ecu_run_status_pill"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (isRunning) "RUNNING..." else "READY TO START",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (isRunning) SignalGreen else TitaniumSilver,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.sp,
+                                    maxLines = 1
+                                )
+                            }
+
+                            if (!lastArduinoAck.isNullOrBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1.1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color(0xFF062738))
+                                        .border(1.dp, CyanGlow.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                                        .testTag("arduino_rx_ack_pill"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "RX: $lastArduinoAck",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TealReadout,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -256,14 +391,14 @@ fun EcuCrankingSetupScreen(
                         ) {
                             CrankingModeCard(
                                 mode = CrankingModePreset.MODE_1,
-                                subtitle = "300 RPM • Rail 250 bar",
+                                subtitle = "300 RPM • 250 bar",
                                 isSelected = uiState.selectedCrankingMode == CrankingModePreset.MODE_1,
                                 onClick = { onSelectCrankingMode(CrankingModePreset.MODE_1) },
                                 modifier = Modifier.weight(1f)
                             )
                             CrankingModeCard(
                                 mode = CrankingModePreset.MODE_2,
-                                subtitle = "700 RPM • Rail 350 bar",
+                                subtitle = "700 RPM • 350 bar",
                                 isSelected = uiState.selectedCrankingMode == CrankingModePreset.MODE_2,
                                 onClick = { onSelectCrankingMode(CrankingModePreset.MODE_2) },
                                 modifier = Modifier.weight(1f)
@@ -275,14 +410,14 @@ fun EcuCrankingSetupScreen(
                         ) {
                             CrankingModeCard(
                                 mode = CrankingModePreset.MODE_3,
-                                subtitle = "1200 RPM • Rail 600 bar",
+                                subtitle = "1200 RPM • 600 bar",
                                 isSelected = uiState.selectedCrankingMode == CrankingModePreset.MODE_3,
                                 onClick = { onSelectCrankingMode(CrankingModePreset.MODE_3) },
                                 modifier = Modifier.weight(1f)
                             )
                             CrankingModeCard(
                                 mode = CrankingModePreset.CUSTOM,
-                                subtitle = "Custom Values Below",
+                                subtitle = "Custom Control",
                                 isSelected = uiState.selectedCrankingMode == CrankingModePreset.CUSTOM,
                                 onClick = { onSelectCrankingMode(CrankingModePreset.CUSTOM) },
                                 modifier = Modifier.weight(1f)
@@ -291,7 +426,7 @@ fun EcuCrankingSetupScreen(
                     }
                 }
 
-                // Custom Engine RPM & Rail Pressure Sliders
+                // Engine RPM Slider (0 - 4500 RPM)
                 item {
                     ParameterSliderCard(
                         title = "Engine RPM",
@@ -305,16 +440,20 @@ fun EcuCrankingSetupScreen(
                         iconColor = Color(0xFFFF6E40),
                         trackColor = CyanGlow,
                         testTagPrefix = "param_rpm",
-                        onValueChange = onRpmChange
+                        onSlide = { onRpmChange(it, false) },
+                        onSlideFinished = { onRpmChange(uiState.rpm, true) },
+                        onStep = { onRpmChange(it, true) }
                     )
                 }
 
+                // Rail Pressure (FRP) Slider (0 - 1800 bar + 0.50V - 4.50V)
                 item {
                     ParameterSliderCard(
-                        title = "Rail Pressure",
-                        rangeLabel = "(${EcuLabViewModel.RAIL_MIN} - ${EcuLabViewModel.RAIL_MAX} bar)",
+                        title = "Rail Pressure (FRP)",
+                        rangeLabel = "(${EcuLabViewModel.RAIL_MIN} - ${EcuLabViewModel.RAIL_MAX} bar • 0.50V - 4.50V)",
                         value = uiState.railPressure,
                         unit = "bar",
+                        extraReadoutBadge = frpVoltageText,
                         minRange = EcuLabViewModel.RAIL_MIN,
                         maxRange = EcuLabViewModel.RAIL_MAX,
                         step = 10,
@@ -322,11 +461,13 @@ fun EcuCrankingSetupScreen(
                         iconColor = GoldAccent,
                         trackColor = Color(0xFFFF8C24),
                         testTagPrefix = "param_rail",
-                        onValueChange = onRailChange
+                        onSlide = { onRailChange(it, false) },
+                        onSlideFinished = { onRailChange(uiState.railPressure, true) },
+                        onStep = { onRailChange(it, true) }
                     )
                 }
 
-                // Cam Sync Switch
+                // Cam Sync Switch (CAM:1 / CAM:0)
                 item {
                     Row(
                         modifier = Modifier
@@ -352,7 +493,7 @@ fun EcuCrankingSetupScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = if (uiState.camSyncEnabled) "Enabled with Crank" else "Crank Only",
+                                    text = if (uiState.camSyncEnabled) "Enabled with Crank (CAM:1)" else "Crank Only (CAM:0)",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (uiState.camSyncEnabled) SignalGreen else TextSecondary
                                 )
@@ -386,7 +527,7 @@ fun EcuCrankingSetupScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "${uiState.ecuPickedSensors.size} Selected",
+                            text = "${uiState.ecuPickedSensors.size} Active",
                             style = MaterialTheme.typography.labelSmall,
                             color = SignalGreen,
                             fontWeight = FontWeight.Bold
@@ -394,8 +535,8 @@ fun EcuCrankingSetupScreen(
                     }
                 }
 
-                // Pickable Sensors with SensorLogoBadge + Tick + Live Slider when picked
-                items(StimulableSensor.entries) { sensor ->
+                // Multi-Sensor Picker & Sliders (Unrestricted)
+                items(StimulableSensor.entries, key = { it.id }) { sensor ->
                     val isPicked = sensor in uiState.ecuPickedSensors
                     val currentVal = sensorValueFromState(uiState, sensor)
                     SensorPickAndTuneCard(
@@ -404,24 +545,65 @@ fun EcuCrankingSetupScreen(
                         isTicked = isPicked,
                         testTagPrefix = "ecu_sensor_${sensor.id}",
                         onToggleTick = { onToggleSensorPick(sensor) },
-                        onValueChange = { onSensorValueChange(sensor, it) }
+                        onValueChange = { v, immediate -> onSensorValueChange(sensor, v, immediate) }
                     )
                 }
 
-                // Simulated OBD-II Diagnostic Fault Code Generator
+                // OBD-II Fault Injection Strip + Expandable DTC Matrix
                 item {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    ObdFaultSetupSection(
+                    Spacer(modifier = Modifier.height(4.dp))
+                    ObdFaultRunStrip(
                         activeFaults = uiState.activeObdFaults,
-                        eventLog = uiState.obdFaultEventLog,
-                        onToggleFault = onToggleObdFault,
+                        onOpenFaultSheet = onOpenObdFaultSheet,
                         onGenerateRandomFault = onGenerateRandomObdFault,
                         onClearAllFaults = onClearAllObdFaults
                     )
                 }
+
+                item {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(RecessedWell)
+                                .border(1.dp, BorderSubtle, RoundedCornerShape(12.dp))
+                                .clickable { showInlineDtcMatrix = !showInlineDtcMatrix }
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                                .testTag("toggle_inline_dtc_matrix"),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (showInlineDtcMatrix) "HIDE INLINE DTC MATRIX" else "EXPAND INLINE DTC MATRIX",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = CyanGlow,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Icon(
+                                imageVector = if (showInlineDtcMatrix) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = "Toggle DTC Matrix",
+                                tint = CyanGlow
+                            )
+                        }
+
+                        AnimatedVisibility(visible = showInlineDtcMatrix) {
+                            ObdFaultSetupSection(
+                                activeFaults = uiState.activeObdFaults,
+                                eventLog = uiState.obdFaultEventLog,
+                                onToggleFault = onToggleObdFault,
+                                onGenerateRandomFault = onGenerateRandomObdFault,
+                                onClearAllFaults = onClearAllObdFaults
+                            )
+                        }
+                    }
+                }
             }
 
-            // Bottom Footer: RESET (0) + CONTINUE TO START
+            // Docked Bottom Bar: RESET (0) + START / STOP
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -436,19 +618,19 @@ fun EcuCrankingSetupScreen(
                 ) {
                     ResetZeroButton(
                         onClick = onResetAllToZero,
-                        modifier = Modifier.weight(0.35f)
+                        modifier = Modifier.weight(0.36f)
                     )
 
                     GlossyActionButton(
-                        text = "NEXT: START",
-                        icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        topColor = GlossBlueTop,
-                        bottomColor = GlossBlueBottom,
-                        borderColor = CyanGlow.copy(alpha = 0.8f),
-                        testTag = "proceed_to_ecu_start_button",
-                        modifier = Modifier.weight(0.65f),
+                        text = if (isRunning) "STOP" else "START",
+                        icon = if (isRunning) Icons.Default.Stop else Icons.Default.PlayArrow,
+                        topColor = if (isRunning) GlossRedTop else GlossGreenTop,
+                        bottomColor = if (isRunning) GlossRedBottom else GlossGreenBottom,
+                        borderColor = if (isRunning) StopRed else SignalGreen,
+                        testTag = "ecu_start_stop_button",
+                        modifier = Modifier.weight(0.64f),
                         height = 52.dp,
-                        onClick = onProceedToStartPage
+                        onClick = onToggleStartStop
                     )
                 }
             }
@@ -466,211 +648,24 @@ fun EcuCrankingSetupScreen(
 }
 
 /**
- * Step 5 inside ECU STIMULATION:
- * Clean dedicated execution page showing active configuration summary and START / STOP
- * (NEVER displays "via Bluetooth").
- * If Bluetooth is disconnected when Start or Stop is pressed, triggers "Connect Bluetooth first".
- */
-@Composable
-fun EcuRunOnlyScreen(
-    uiState: EcuControlUiState,
-    btState: BtConnectionState,
-    onBack: () -> Unit,
-    onOpenBluetoothSheet: () -> Unit,
-    onOpenObdFaultSheet: () -> Unit,
-    onGenerateRandomObdFault: () -> Unit,
-    onClearAllObdFaults: () -> Unit,
-    onToggleStartStop: () -> Unit,
-    onResetAllToZero: () -> Unit
-) {
-    val isRunning = uiState.isSignalRunning
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .carbonFiberBackground()
-            .testTag("ecu_run_only_screen"),
-        contentAlignment = Alignment.TopCenter
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 580.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            SubScreenTopBar(
-                title = "ECU STIMULATION",
-                btState = btState,
-                onBack = onBack,
-                onOpenBluetoothSheet = onOpenBluetoothSheet,
-                backTestTag = "ecu_run_back_button"
-            )
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                // Vehicle + Active Parameters Summary Card
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .brushedMetalPanel(
-                            cornerRadius = 18.dp,
-                            borderColor = if (isRunning) SignalGreen else BorderSubtle,
-                            borderWidth = 1.4.dp,
-                            elevated = true
-                        )
-                        .padding(16.dp)
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            val isLightStudio = isLightStudioVehicleDrawable(uiState.selectedVehicle)
-                            Image(
-                                painter = painterResource(id = vehiclePreviewDrawable(uiState.selectedVehicle)),
-                                contentDescription = uiState.selectedVehicle.modelName,
-                                modifier = Modifier
-                                    .width(110.dp)
-                                    .height(66.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isLightStudio) Color.White else RecessedWell)
-                                    .border(1.dp, BorderSubtle, RoundedCornerShape(10.dp))
-                                    .padding(if (isLightStudio) 3.dp else 0.dp),
-                                contentScale = if (isLightStudio) ContentScale.Fit else ContentScale.Crop
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    VehicleBrandBadge(brand = uiState.selectedVehicle.brand, sizeDp = 18.dp)
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = uiState.selectedVehicle.brand,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = CyanGlow,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                                Text(
-                                    text = uiState.selectedVehicle.modelName,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = GoldAccent,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = uiState.selectedCrankingMode.title,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TextSecondary
-                                )
-                            }
-                        }
-
-                        // Compact Readout Chips
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            RunMetricBox("RPM", "${uiState.rpm}", CyanGlow, Modifier.weight(1f))
-                            RunMetricBox("RAIL", "${uiState.railPressure} bar", GoldAccent, Modifier.weight(1f))
-                            RunMetricBox(
-                                "SENSORS",
-                                "${uiState.ecuPickedSensors.size} Active",
-                                SignalGreen,
-                                Modifier.weight(1f)
-                            )
-                        }
-
-                        // Running / Ready Pill (NO "via Bluetooth")
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (isRunning) SignalGreenBg else RecessedWell)
-                                .border(
-                                    1.dp,
-                                    if (isRunning) SignalGreen else BorderSubtle,
-                                    RoundedCornerShape(10.dp)
-                                )
-                                .padding(vertical = 8.dp)
-                                .testTag("ecu_run_status_pill"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = if (isRunning) "RUNNING..." else "READY TO START",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = if (isRunning) SignalGreen else TitaniumSilver,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.2.sp
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                ObdFaultRunStrip(
-                    activeFaults = uiState.activeObdFaults,
-                    onOpenFaultSheet = onOpenObdFaultSheet,
-                    onGenerateRandomFault = onGenerateRandomObdFault,
-                    onClearAllFaults = onClearAllObdFaults
-                )
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                // Primary Page Control: ONLY Start / Stop Button
-                GlossyActionButton(
-                    text = if (isRunning) "STOP" else "START",
-                    icon = if (isRunning) Icons.Default.Stop else Icons.Default.PlayArrow,
-                    topColor = if (isRunning) GlossRedTop else GlossGreenTop,
-                    bottomColor = if (isRunning) GlossRedBottom else GlossGreenBottom,
-                    borderColor = if (isRunning) StopRed else SignalGreen,
-                    testTag = "ecu_only_start_stop_button",
-                    modifier = Modifier.fillMaxWidth(),
-                    height = 66.dp,
-                    onClick = onToggleStartStop
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                ResetZeroButton(
-                    onClick = onResetAllToZero,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
-    }
-}
-
-/**
- * SENSOR STIMULATION Category Screen:
+ * SENSOR STIMULATION Screen:
  * - Strictly Sensor Simulation ONLY (NO Crank and NO Cam signals)
- * - Uses existing sensor parameters:
- *   Rail Pressure (0 - 1200 bar)
- *   Coolant Temp (0 - 125 °C)
- *   Vehicle Speed (0 - 220 km/h)
- *   Boost Pressure Sensor (100 - 300 kPa)
- *   Air Mass Sensor (0 - 500 g/s)
- * - Custom graphic logo (`SensorLogoBadge`) for EVERY sensor
- * - User can select up to 2 particular sensors using a Tick button, then adjust & stimulate them
+ * - Uses updated ranges:
+ *   Rail Pressure FRP (0 - 1800 bar / 0.50V - 4.50V)
+ *   Coolant Temp ECT (-10 - 120 °C)
+ *   Vehicle Speed VSS (0 - 160 km/h)
+ *   Boost Pressure MAP (100 - 300 kPa)
+ *   Air Mass MAF (0 - 500 g/s)
  */
 @Composable
 fun SensorStimulationScreen(
     uiState: EcuControlUiState,
     btState: BtConnectionState,
+    lastArduinoAck: String?,
     onBack: () -> Unit,
     onOpenBluetoothSheet: () -> Unit,
     onToggleTickSensor: (StimulableSensor) -> Unit,
-    onSensorValueChange: (StimulableSensor, Int) -> Unit,
+    onSensorValueChange: (StimulableSensor, Int, Boolean) -> Unit,
     onToggleStartStop: () -> Unit,
     onResetAllToZero: () -> Unit
 ) {
@@ -697,8 +692,8 @@ fun SensorStimulationScreen(
                 backTestTag = "sensor_stim_back_button"
             )
 
-            // Info Banner: No Crank / No Cam + Max 2 Ticked Counter
-            Row(
+            // Info Banner: No Crank / No Cam + Active Count + RX Ack
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 4.dp)
@@ -707,36 +702,52 @@ fun SensorStimulationScreen(
                         borderColor = SignalGreen.copy(alpha = 0.65f)
                     )
                     .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "SENSOR ONLY MODE",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = SignalGreen,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "No Crank & No Cam signals • Tick sensors to stimulate",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "SENSOR ONLY MODE",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = SignalGreen,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "No Crank & No Cam signals • Tick sensors to stimulate",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(RecessedWell)
+                            .border(1.dp, CyanGlow.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                            .testTag("sensor_tick_counter")
+                    ) {
+                        Text(
+                            text = "Ticked: ${tickedSensors.size} Active",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = CyanGlow,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
 
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(RecessedWell)
-                        .border(1.dp, CyanGlow.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                        .testTag("sensor_tick_counter")
-                ) {
+                if (!lastArduinoAck.isNullOrBlank()) {
                     Text(
-                        text = "Ticked: ${tickedSensors.size} Active",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = CyanGlow,
-                        fontWeight = FontWeight.Bold
+                        text = "RX: $lastArduinoAck",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TealReadout,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -757,7 +768,7 @@ fun SensorStimulationScreen(
                         isTicked = isTicked,
                         testTagPrefix = "sensor_only_${sensor.id}",
                         onToggleTick = { onToggleTickSensor(sensor) },
-                        onValueChange = { onSensorValueChange(sensor, it) }
+                        onValueChange = { v, immediate -> onSensorValueChange(sensor, v, immediate) }
                     )
                 }
             }
@@ -856,7 +867,7 @@ private fun SensorPickAndTuneCard(
     isTicked: Boolean,
     testTagPrefix: String,
     onToggleTick: () -> Unit,
-    onValueChange: (Int) -> Unit
+    onValueChange: (Int, Boolean) -> Unit
 ) {
     val isOverheat = sensor == StimulableSensor.COOLANT_TEMP && currentValue >= 105
     val accentColor = when {
@@ -918,9 +929,15 @@ private fun SensorPickAndTuneCard(
                         }
                     }
                     Text(
-                        text = "${sensor.shortLabel} • Range ${sensor.minValue} - ${sensor.maxValue} ${sensor.unit}",
+                        text = if (sensor == StimulableSensor.RAIL_PRESSURE) {
+                            "${sensor.shortLabel} • ${sensor.minValue}-${sensor.maxValue} ${sensor.unit} (0.50-4.50V)"
+                        } else {
+                            "${sensor.shortLabel} • Range ${sensor.minValue} to ${sensor.maxValue} ${sensor.unit}"
+                        },
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -929,14 +946,14 @@ private fun SensorPickAndTuneCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Digital Value Pill
-                Box(
+                // Digital Value Pill (+ FRP Voltage when Rail Pressure)
+                Column(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .background(Color(0xFF062738))
                         .border(1.dp, accentColor.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
                         .padding(horizontal = 10.dp, vertical = 5.dp),
-                    contentAlignment = Alignment.Center
+                    horizontalAlignment = Alignment.End
                 ) {
                     Text(
                         text = "$currentValue ${sensor.unit}",
@@ -945,6 +962,16 @@ private fun SensorPickAndTuneCard(
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.testTag("${testTagPrefix}_value")
                     )
+                    if (sensor == StimulableSensor.RAIL_PRESSURE) {
+                        Text(
+                            text = StimulableSensor.frpVoltageString(currentValue),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = GoldAccent,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp,
+                            modifier = Modifier.testTag("${testTagPrefix}_voltage")
+                        )
+                    }
                 }
 
                 // 48dp Tick Selection Button
@@ -984,12 +1011,13 @@ private fun SensorPickAndTuneCard(
                     label = "−",
                     contentDescription = "Decrease ${sensor.title}",
                     testTag = "${testTagPrefix}_dec",
-                    onClick = { onValueChange(currentValue - sensor.step) }
+                    onClick = { onValueChange(currentValue - sensor.step, true) }
                 )
 
                 Slider(
                     value = currentValue.toFloat().coerceIn(sensor.minValue.toFloat(), sensor.maxValue.toFloat()),
-                    onValueChange = { onValueChange(it.roundToInt()) },
+                    onValueChange = { onValueChange(it.roundToInt(), false) },
+                    onValueChangeFinished = { onValueChange(currentValue, true) },
                     valueRange = sensor.minValue.toFloat()..sensor.maxValue.toFloat(),
                     colors = SliderDefaults.colors(
                         thumbColor = TextWhite,
@@ -1005,7 +1033,7 @@ private fun SensorPickAndTuneCard(
                     label = "+",
                     contentDescription = "Increase ${sensor.title}",
                     testTag = "${testTagPrefix}_inc",
-                    onClick = { onValueChange(currentValue + sensor.step) }
+                    onClick = { onValueChange(currentValue + sensor.step, true) }
                 )
             }
         }
@@ -1025,7 +1053,10 @@ private fun ParameterSliderCard(
     iconColor: Color,
     trackColor: Color,
     testTagPrefix: String,
-    onValueChange: (Int) -> Unit
+    extraReadoutBadge: String? = null,
+    onSlide: (Int) -> Unit,
+    onSlideFinished: () -> Unit,
+    onStep: (Int) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -1069,26 +1100,52 @@ private fun ParameterSliderCard(
                     Text(
                         text = rangeLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color(0xFF062738))
-                    .border(1.dp, CyanGlow.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 12.dp, vertical = 5.dp),
-                contentAlignment = Alignment.Center
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    text = "$value $unit",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = TealReadout,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.testTag("${testTagPrefix}_value")
-                )
+                if (!extraReadoutBadge.isNullOrBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(RecessedWell)
+                            .border(1.dp, GoldAccent.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = extraReadoutBadge,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = GoldAccent,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.testTag("${testTagPrefix}_voltage")
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xFF062738))
+                        .border(1.dp, CyanGlow.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "$value $unit",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TealReadout,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.testTag("${testTagPrefix}_value")
+                    )
+                }
             }
         }
 
@@ -1103,12 +1160,13 @@ private fun ParameterSliderCard(
                 label = "−",
                 contentDescription = "Decrease $title by $step",
                 testTag = "${testTagPrefix}_dec",
-                onClick = { onValueChange(value - step) }
+                onClick = { onStep(value - step) }
             )
 
             Slider(
                 value = value.toFloat().coerceIn(minRange.toFloat(), maxRange.toFloat()),
-                onValueChange = { onValueChange(it.roundToInt()) },
+                onValueChange = { onSlide(it.roundToInt()) },
+                onValueChangeFinished = onSlideFinished,
                 valueRange = minRange.toFloat()..maxRange.toFloat(),
                 colors = SliderDefaults.colors(
                     thumbColor = TextWhite,
@@ -1124,7 +1182,7 @@ private fun ParameterSliderCard(
                 label = "+",
                 contentDescription = "Increase $title by $step",
                 testTag = "${testTagPrefix}_inc",
-                onClick = { onValueChange(value + step) }
+                onClick = { onStep(value + step) }
             )
         }
     }
@@ -1142,17 +1200,18 @@ private fun RunMetricBox(
             .clip(RoundedCornerShape(10.dp))
             .background(RecessedWell)
             .border(1.dp, BorderSubtle, RoundedCornerShape(10.dp))
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            .padding(horizontal = 8.dp, vertical = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(text = label, style = MaterialTheme.typography.labelSmall, color = TextMuted)
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = value,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.labelLarge,
             color = valueColor,
             fontWeight = FontWeight.Bold,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

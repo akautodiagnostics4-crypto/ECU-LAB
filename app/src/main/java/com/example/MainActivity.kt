@@ -51,16 +51,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.BootLoadingScreen
-import com.example.ui.ComingSoonBrandsScreen
+import com.example.ui.CategoryVehiclesScreen
 import com.example.ui.ContactScreen
 import com.example.ui.DeviceScreen
 import com.example.ui.EcuCategorySelectionScreen
-import com.example.ui.EcuCrankingSetupScreen
-import com.example.ui.EcuRunOnlyScreen
+import com.example.ui.EcuControlDeckScreen
 import com.example.ui.Hc05ConnectionBottomSheet
 import com.example.ui.HomeScreen
-import com.example.ui.LcvBrandsScreen
-import com.example.ui.LcvVehiclesScreen
 import com.example.ui.LogoSplashScreen
 import com.example.ui.ObdFaultInjectorBottomSheet
 import com.example.ui.SavedPresetsScreen
@@ -178,53 +175,42 @@ fun AkEcuStimulatorApp(
                                 )
                             }
 
-                            AppRoute.ComingSoonBrands -> {
-                                ComingSoonBrandsScreen(
+                            AppRoute.CategoryVehicles -> {
+                                CategoryVehiclesScreen(
                                     category = uiState.selectedCategory,
-                                    btState = btState,
-                                    onBack = { viewModel.navigateBack() },
-                                    onOpenBluetoothSheet = { viewModel.setShowBtQuickSheet(true) }
-                                )
-                            }
-
-                            AppRoute.LcvBrands -> {
-                                LcvBrandsScreen(
-                                    selectedLcvBrand = uiState.selectedLcvBrand,
-                                    btState = btState,
-                                    onBack = { viewModel.navigateBack() },
-                                    onOpenBluetoothSheet = { viewModel.setShowBtQuickSheet(true) },
-                                    onSelectBrand = { viewModel.selectLcvBrand(it) }
-                                )
-                            }
-
-                            AppRoute.LcvVehicles -> {
-                                LcvVehiclesScreen(
-                                    brand = uiState.selectedLcvBrand,
+                                    selectedBrandFilter = uiState.selectedBrandFilter,
+                                    searchQuery = uiState.vehicleSearchQuery,
                                     selectedVehicle = uiState.selectedVehicle,
                                     btState = btState,
                                     onBack = { viewModel.navigateBack() },
                                     onOpenBluetoothSheet = { viewModel.setShowBtQuickSheet(true) },
-                                    onSelectVehicle = { viewModel.selectLcvVehicle(it) }
+                                    onSelectBrandFilter = { viewModel.selectBrandFilter(it) },
+                                    onSearchQueryChange = { viewModel.updateVehicleSearchQuery(it) },
+                                    onSelectVehicle = { viewModel.selectVehicle(it) }
                                 )
                             }
 
-                            AppRoute.EcuCrankingSetup -> {
-                                EcuCrankingSetupScreen(
+                            AppRoute.EcuControlDeck -> {
+                                EcuControlDeckScreen(
                                     uiState = uiState,
                                     btState = btState,
+                                    lastArduinoAck = lastArduinoAck,
                                     onBack = { viewModel.navigateBack() },
                                     onOpenBluetoothSheet = { viewModel.setShowBtQuickSheet(true) },
-                                    onSelectVehicleSwitch = { viewModel.navigateTo(AppRoute.LcvBrands) },
+                                    onSwitchVehicle = { viewModel.navigateTo(AppRoute.EcuCategories) },
                                     onSelectCrankingMode = { viewModel.selectCrankingMode(it) },
-                                    onRpmChange = { viewModel.updateRpm(it) },
-                                    onRailChange = { viewModel.updateRailPressure(it) },
+                                    onRpmChange = { rpm, immediate -> viewModel.updateRpm(rpm, immediate) },
+                                    onRailChange = { rail, immediate -> viewModel.updateRailPressure(rail, immediate) },
                                     onCamSyncToggle = { viewModel.toggleCamSync(it) },
                                     onToggleSensorPick = { viewModel.toggleEcuPickedSensor(it) },
-                                    onSensorValueChange = { sensor, v -> viewModel.updateSensorValue(sensor, v) },
+                                    onSensorValueChange = { sensor, v, immediate ->
+                                        viewModel.updateSensorValue(sensor, v, immediate)
+                                    },
+                                    onOpenObdFaultSheet = { viewModel.setShowObdFaultSheet(true) },
                                     onToggleObdFault = { viewModel.toggleObdFault(it) },
                                     onGenerateRandomObdFault = { viewModel.generateRandomObdFault() },
                                     onClearAllObdFaults = { viewModel.clearAllObdFaults() },
-                                    onProceedToStartPage = { viewModel.proceedToEcuStartPage() },
+                                    onToggleStartStop = { viewModel.toggleEcuStartStop() },
                                     onResetAllToZero = { viewModel.resetAllValuesToZero() },
                                     onTapSavePreset = { viewModel.openSavePresetDialog() },
                                     onSavePresetConfirm = { viewModel.saveCurrentPreset(it) },
@@ -232,28 +218,17 @@ fun AkEcuStimulatorApp(
                                 )
                             }
 
-                            AppRoute.EcuRunPage -> {
-                                EcuRunOnlyScreen(
-                                    uiState = uiState,
-                                    btState = btState,
-                                    onBack = { viewModel.navigateBack() },
-                                    onOpenBluetoothSheet = { viewModel.setShowBtQuickSheet(true) },
-                                    onOpenObdFaultSheet = { viewModel.setShowObdFaultSheet(true) },
-                                    onGenerateRandomObdFault = { viewModel.generateRandomObdFault() },
-                                    onClearAllObdFaults = { viewModel.clearAllObdFaults() },
-                                    onToggleStartStop = { viewModel.toggleEcuStartStop() },
-                                    onResetAllToZero = { viewModel.resetAllValuesToZero() }
-                                )
-                            }
-
                             AppRoute.SensorStimulation -> {
                                 SensorStimulationScreen(
                                     uiState = uiState,
                                     btState = btState,
+                                    lastArduinoAck = lastArduinoAck,
                                     onBack = { viewModel.navigateBack() },
                                     onOpenBluetoothSheet = { viewModel.setShowBtQuickSheet(true) },
                                     onToggleTickSensor = { viewModel.toggleSensorStimulationTick(it) },
-                                    onSensorValueChange = { sensor, v -> viewModel.updateSensorValue(sensor, v) },
+                                    onSensorValueChange = { sensor, v, immediate ->
+                                        viewModel.updateSensorValue(sensor, v, immediate)
+                                    },
                                     onToggleStartStop = { viewModel.toggleSensorStimulationStartStop() },
                                     onResetAllToZero = { viewModel.resetAllValuesToZero() }
                                 )
@@ -427,11 +402,8 @@ private fun AkBottomNavBar(
 ) {
     val isEcuRoute = currentRoute in listOf(
         AppRoute.EcuCategories,
-        AppRoute.ComingSoonBrands,
-        AppRoute.LcvBrands,
-        AppRoute.LcvVehicles,
-        AppRoute.EcuCrankingSetup,
-        AppRoute.EcuRunPage
+        AppRoute.CategoryVehicles,
+        AppRoute.EcuControlDeck
     )
     val isSettingsRoute = currentRoute in listOf(
         AppRoute.Settings,
