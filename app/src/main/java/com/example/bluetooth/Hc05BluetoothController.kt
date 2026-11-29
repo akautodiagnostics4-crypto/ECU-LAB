@@ -682,7 +682,8 @@ class Hc05BluetoothController(private val context: Context) {
         rpm: Int,
         frpBar: Int,
         ectCelsius: Int,
-        vssKmh: Int
+        vssKmh: Int,
+        accelPercent: Int
     ) {
         val camFlag = if (camSyncEnabled) 1 else 0
         val payload = if (useColonFormat()) {
@@ -693,6 +694,7 @@ class Hc05BluetoothController(private val context: Context) {
                 append("FRP:$frpBar\n")
                 append("ECT:$ectCelsius\n")
                 append("VSS:$vssKmh\n")
+                append("ACC:$accelPercent\n")
             }
         } else {
             buildString {
@@ -702,16 +704,17 @@ class Hc05BluetoothController(private val context: Context) {
                 append("RAIL=$frpBar\n")
                 append("ECT=$ectCelsius\n")
                 append("SPEED=$vssKmh\n")
+                append("ACCEL=$accelPercent\n")
             }
         }
         sendBatchToBt(
             batchPayload = payload,
-            logLabel = "SYNC VEH:$arduinoVehId CAM:$camFlag RPM:$rpm FRP:$frpBar ECT:$ectCelsius VSS:$vssKmh"
+            logLabel = "SYNC VEH:$arduinoVehId CAM:$camFlag RPM:$rpm FRP:$frpBar ECT:$ectCelsius VSS:$vssKmh ACC:$accelPercent"
         )
     }
 
     /**
-     * RESET (0) hardware sequence: STOP, RPM:0, FRP:0, VSS:0 (+ DTC_CLR).
+     * RESET (0) hardware sequence: STOP, RPM:0, FRP:0, VSS:0, ACC:0 (+ DTC_CLR).
      */
     fun sendResetZeroSequence(clearDtc: Boolean = true) {
         pendingChannelFlushJobs.values.forEach { it.cancel() }
@@ -723,6 +726,7 @@ class Hc05BluetoothController(private val context: Context) {
                 append("RPM:0\n")
                 append("FRP:0\n")
                 append("VSS:0\n")
+                append("ACC:0\n")
             }
         } else {
             buildString {
@@ -731,11 +735,12 @@ class Hc05BluetoothController(private val context: Context) {
                 append("RPM=0\n")
                 append("RAIL=0\n")
                 append("SPEED=0\n")
+                append("ACCEL=0\n")
             }
         }
         sendBatchToBt(
             batchPayload = payload,
-            logLabel = "RESET STOP -> RPM:0 -> FRP:0 -> VSS:0"
+            logLabel = "RESET STOP -> RPM:0 -> FRP:0 -> VSS:0 -> ACC:0"
         )
     }
 
@@ -832,11 +837,12 @@ class Hc05BluetoothController(private val context: Context) {
                 append("FRP:$railBar\n")
                 append("ECT:$ectCelsius\n")
                 append("VSS:$speedKmh\n")
+                append("ACC:$accelPercent\n")
                 append(if (isRunning) "START\n" else "STOP\n")
             }
             sendBatchToBt(
                 batchPayload = batchPayload,
-                logLabel = "ECU VEH:$arduinoVehId RPM:$rpm FRP:$railBar ${if (isRunning) "START" else "STOP"}"
+                logLabel = "ECU VEH:$arduinoVehId RPM:$rpm FRP:$railBar ACC:$accelPercent ${if (isRunning) "START" else "STOP"}"
             )
             return
         }
@@ -881,6 +887,7 @@ class Hc05BluetoothController(private val context: Context) {
     fun sendSensorOnlyFrame(
         selectedSensors: Set<String>,
         railBar: Int,
+        accelPercent: Int,
         ectCelsius: Int,
         speedKmh: Int,
         boostMapKpa: Int,
@@ -891,6 +898,7 @@ class Hc05BluetoothController(private val context: Context) {
         val payload = buildString {
             append(if (useColon) "CAM:0\nRPM:0\n" else "SENSOR_MODE=1\n")
             if ("rail" in selectedSensors) append(if (useColon) "FRP:$railBar\n" else "RAIL=$railBar\n")
+            if ("accel" in selectedSensors) append(if (useColon) "ACC:$accelPercent\n" else "ACCEL=$accelPercent\n")
             if ("ect" in selectedSensors) append(if (useColon) "ECT:$ectCelsius\n" else "ECT=$ectCelsius\n")
             if ("speed" in selectedSensors) append(if (useColon) "VSS:$speedKmh\n" else "SPEED=$speedKmh\n")
             if ("map" in selectedSensors) append(if (useColon) "MAP:$boostMapKpa\n" else "MAP=$boostMapKpa\n")

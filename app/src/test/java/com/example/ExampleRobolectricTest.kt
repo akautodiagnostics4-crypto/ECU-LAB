@@ -3,6 +3,8 @@ package com.example
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.ArduinoPinCategory
+import com.example.data.HardwarePinoutCatalog
 import com.example.data.ObdFaultCatalog
 import com.example.data.ObdFaultCode
 import com.example.data.StimulableSensor
@@ -199,5 +201,100 @@ class ExampleRobolectricTest {
         assertTrue(vm.uiState.value.activeObdFaults.isEmpty())
         assertEquals(vm.uiState.value.selectedVehicle.defaultCamSync, vm.uiState.value.camSyncEnabled)
         assertFalse(ObdFaultCatalog.evaluateEcuResponse(vm.uiState.value.activeObdFaults).milLampOn)
+    }
+
+    @Test
+    fun `acceleration pedal 0 to 100 works as standalone selectable sensor in both modes`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = EcuLabViewModel(app)
+
+        assertEquals(0, StimulableSensor.ACCELERATOR.minValue)
+        assertEquals(100, StimulableSensor.ACCELERATOR.maxValue)
+        assertEquals("ACC", StimulableSensor.ACCELERATOR.shortLabel)
+
+        val initialRpm = vm.uiState.value.rpm
+        val initialRail = vm.uiState.value.railPressure
+
+        // Select Acceleration in ECU Pick Sensors and update value
+        vm.toggleEcuPickedSensor(StimulableSensor.ACCELERATOR)
+        assertTrue(StimulableSensor.ACCELERATOR in vm.uiState.value.ecuPickedSensors)
+
+        vm.updateSensorValue(StimulableSensor.ACCELERATOR, 64, immediate = true)
+        assertEquals(64, vm.uiState.value.accelerator)
+        assertEquals(64, vm.getSensorValue(StimulableSensor.ACCELERATOR))
+
+        // Standalone pedal signal: RPM & Rail Pressure stay untouched
+        assertEquals(initialRpm, vm.uiState.value.rpm)
+        assertEquals(initialRail, vm.uiState.value.railPressure)
+
+        // Clamp bounds 0..100
+        vm.updateSensorValue(StimulableSensor.ACCELERATOR, 140, immediate = true)
+        assertEquals(100, vm.uiState.value.accelerator)
+        vm.updateSensorValue(StimulableSensor.ACCELERATOR, -15, immediate = true)
+        assertEquals(0, vm.uiState.value.accelerator)
+
+        // Select Acceleration in Sensor Stimulation mode too
+        vm.openSensorStimulation()
+        vm.toggleSensorStimulationTick(StimulableSensor.ACCELERATOR)
+        assertTrue(StimulableSensor.ACCELERATOR in vm.uiState.value.sensorStimulationTicked)
+        vm.updateSensorValue(StimulableSensor.ACCELERATOR, 48, immediate = true)
+        assertEquals(48, vm.uiState.value.accelerator)
+
+        // Reset sets Acceleration back to 0
+        vm.resetAllValuesToZero()
+        assertEquals(0, vm.uiState.value.accelerator)
+    }
+
+    @Test
+    fun `hardware pinout catalog maps D2 crank D3 cam D11 accel PWM and sensor pins accurately`() {
+        val byPin = HardwarePinoutCatalog.pins.associateBy { it.pin }
+        assertTrue(byPin.containsKey("D2"))
+        assertTrue(byPin.containsKey("D3"))
+        assertTrue(byPin.containsKey("D11"))
+        assertTrue(byPin.containsKey("D5"))
+        assertTrue(byPin.containsKey("D6"))
+        assertTrue(byPin.containsKey("D9"))
+        assertTrue(byPin.containsKey("D10"))
+        assertTrue(byPin.containsKey("D0 / D1"))
+
+        assertEquals("CRANK", byPin["D2"]?.shortTag)
+        assertTrue(byPin["D2"]!!.portRegister.contains("PD2"))
+
+        assertEquals("CAM", byPin["D3"]?.shortTag)
+        assertTrue(byPin["D3"]!!.portRegister.contains("PD3"))
+
+        val d11 = byPin["D11"]!!
+        assertEquals("ACC", d11.shortTag)
+        assertTrue(d11.requiresRcFilter)
+        assertTrue(d11.signalFormat.contains("PWM 0–255"))
+        assertTrue(d11.signalFormat.contains("0–5V"))
+
+        assertEquals("FRP", byPin["D5"]?.shortTag)
+        assertEquals("ECT", byPin["D6"]?.shortTag)
+        assertEquals("VSS", byPin["D9"]?.shortTag)
+        assertEquals("MAP/MAF", byPin["D10"]?.shortTag)
+
+        // Pin 11 PWM 0..255 and RC voltage helpers
+        assertEquals(0, HardwarePinoutCatalog.accelPwmByte(0))
+        assertEquals(128, HardwarePinoutCatalog.accelPwmByte(50))
+        assertEquals(255, HardwarePinoutCatalog.accelPwmByte(100))
+        assertEquals("0.00V", HardwarePinoutCatalog.accelRcVoltageString(0))
+        assertEquals("2.50V", HardwarePinoutCatalog.accelRcVoltageString(50))
+        assertEquals("5.00V", HardwarePinoutCatalog.accelRcVoltageString(100))
+
+        // Filtering by category & search query
+        assertEquals(2, HardwarePinoutCatalog.filterPins(ArduinoPinCategory.CRANK_CAM, "").size)
+        assertEquals(listOf("D11"), HardwarePinoutCatalog.filterPins(ArduinoPinCategory.ALL, "D11").map { it.pin })
+
+        // Navigation to HardwarePinout preserves active accelerator state
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = EcuLabViewModel(app)
+        vm.openControlDeckDirect()
+        vm.updateSensorValue(StimulableSensor.ACCELERATOR, 75, immediate = true)
+        vm.openHardwarePinout()
+        assertEquals(AppRoute.HardwarePinout, vm.uiState.value.currentRoute)
+        assertEquals(75, vm.uiState.value.accelerator)
+        assertTrue(vm.navigateBack())
+        assertEquals(AppRoute.EcuControlDeck, vm.uiState.value.currentRoute)
     }
 }

@@ -834,6 +834,38 @@ fun SensorLogoBadge(
                     )
                 }
 
+                StimulableSensor.ACCELERATOR -> {
+                    // Accelerator pedal lever + foot pad + travel sweep arc
+                    drawArc(
+                        color = accentColor.copy(alpha = 0.75f),
+                        startAngle = 210f,
+                        sweepAngle = 70f,
+                        useCenter = false,
+                        topLeft = Offset(w * 0.12f, h * 0.12f),
+                        size = Size(w * 0.72f, h * 0.72f),
+                        style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                    drawLine(
+                        color = TitaniumSilver,
+                        start = Offset(w * 0.24f, h * 0.82f),
+                        end = Offset(w * 0.60f, h * 0.42f),
+                        strokeWidth = 2.6.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                    drawLine(
+                        color = accentColor,
+                        start = Offset(w * 0.48f, h * 0.24f),
+                        end = Offset(w * 0.78f, h * 0.58f),
+                        strokeWidth = 4.2.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                    drawCircle(
+                        color = TitaniumSilver,
+                        radius = w * 0.09f,
+                        center = Offset(w * 0.24f, h * 0.82f)
+                    )
+                }
+
                 StimulableSensor.COOLANT_TEMP -> {
                     // Brass probe thermometer + coolant wave lines
                     drawCircle(

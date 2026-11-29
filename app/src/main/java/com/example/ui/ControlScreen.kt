@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DeveloperBoard
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.PlayArrow
@@ -133,7 +134,8 @@ fun EcuControlDeckScreen(
     onResetAllToZero: () -> Unit,
     onTapSavePreset: () -> Unit,
     onSavePresetConfirm: (String) -> Unit,
-    onDismissSaveDialog: () -> Unit
+    onDismissSaveDialog: () -> Unit,
+    onOpenPinout: () -> Unit = {}
 ) {
     val isRunning = uiState.isSignalRunning
     val frpVoltageText = StimulableSensor.frpVoltageString(uiState.railPressure)
@@ -158,21 +160,42 @@ fun EcuControlDeckScreen(
                 onOpenBluetoothSheet = onOpenBluetoothSheet,
                 backTestTag = "control_deck_back_button",
                 trailingContent = {
-                    IconButton(
-                        onClick = onTapSavePreset,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(RecessedWell)
-                            .border(1.dp, BorderSubtle, CircleShape)
-                            .testTag("save_preset_button")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Save,
-                            contentDescription = "Save ECU Preset",
-                            tint = CyanGlow,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        IconButton(
+                            onClick = onOpenPinout,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(RecessedWell)
+                                .border(1.dp, BorderSubtle, CircleShape)
+                                .testTag("control_deck_pinout_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DeveloperBoard,
+                                contentDescription = "Arduino Hardware Pinout",
+                                tint = GoldAccent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = onTapSavePreset,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(RecessedWell)
+                                .border(1.dp, BorderSubtle, CircleShape)
+                                .testTag("save_preset_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Save,
+                                contentDescription = "Save ECU Preset",
+                                tint = CyanGlow,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             )
@@ -667,7 +690,8 @@ fun SensorStimulationScreen(
     onToggleTickSensor: (StimulableSensor) -> Unit,
     onSensorValueChange: (StimulableSensor, Int, Boolean) -> Unit,
     onToggleStartStop: () -> Unit,
-    onResetAllToZero: () -> Unit
+    onResetAllToZero: () -> Unit,
+    onOpenPinout: () -> Unit = {}
 ) {
     val tickedSensors = uiState.sensorStimulationTicked
     val isRunning = uiState.isSensorStimulationRunning
@@ -689,7 +713,25 @@ fun SensorStimulationScreen(
                 btState = btState,
                 onBack = onBack,
                 onOpenBluetoothSheet = onOpenBluetoothSheet,
-                backTestTag = "sensor_stim_back_button"
+                backTestTag = "sensor_stim_back_button",
+                trailingContent = {
+                    IconButton(
+                        onClick = onOpenPinout,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(RecessedWell)
+                            .border(1.dp, BorderSubtle, CircleShape)
+                            .testTag("sensor_stim_pinout_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DeveloperBoard,
+                            contentDescription = "Arduino Hardware Pinout",
+                            tint = GoldAccent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
             )
 
             // Info Banner: No Crank / No Cam + Active Count + RX Ack
@@ -873,6 +915,7 @@ private fun SensorPickAndTuneCard(
     val accentColor = when {
         isOverheat -> StopRed
         sensor == StimulableSensor.RAIL_PRESSURE -> GoldAccent
+        sensor == StimulableSensor.ACCELERATOR -> Color(0xFFFF8C24)
         sensor == StimulableSensor.COOLANT_TEMP -> SignalGreen
         sensor == StimulableSensor.VEHICLE_SPEED -> ElectricBlue
         sensor == StimulableSensor.BOOST_PRESSURE -> CyanGlow
@@ -1334,6 +1377,7 @@ private fun SavePresetDialog(
 private fun sensorValueFromState(uiState: EcuControlUiState, sensor: StimulableSensor): Int {
     return when (sensor) {
         StimulableSensor.RAIL_PRESSURE -> uiState.railPressure
+        StimulableSensor.ACCELERATOR -> uiState.accelerator
         StimulableSensor.COOLANT_TEMP -> uiState.ectTemp
         StimulableSensor.VEHICLE_SPEED -> uiState.vehicleSpeed
         StimulableSensor.BOOST_PRESSURE -> uiState.boostMapKpa

@@ -56,6 +56,7 @@ import com.example.ui.ContactScreen
 import com.example.ui.DeviceScreen
 import com.example.ui.EcuCategorySelectionScreen
 import com.example.ui.EcuControlDeckScreen
+import com.example.ui.HardwarePinoutScreen
 import com.example.ui.Hc05ConnectionBottomSheet
 import com.example.ui.HomeScreen
 import com.example.ui.LogoSplashScreen
@@ -214,7 +215,8 @@ fun AkEcuStimulatorApp(
                                     onResetAllToZero = { viewModel.resetAllValuesToZero() },
                                     onTapSavePreset = { viewModel.openSavePresetDialog() },
                                     onSavePresetConfirm = { viewModel.saveCurrentPreset(it) },
-                                    onDismissSaveDialog = { viewModel.dismissSavePresetDialog() }
+                                    onDismissSaveDialog = { viewModel.dismissSavePresetDialog() },
+                                    onOpenPinout = { viewModel.openHardwarePinout() }
                                 )
                             }
 
@@ -230,7 +232,8 @@ fun AkEcuStimulatorApp(
                                         viewModel.updateSensorValue(sensor, v, immediate)
                                     },
                                     onToggleStartStop = { viewModel.toggleSensorStimulationStartStop() },
-                                    onResetAllToZero = { viewModel.resetAllValuesToZero() }
+                                    onResetAllToZero = { viewModel.resetAllValuesToZero() },
+                                    onOpenPinout = { viewModel.openHardwarePinout() }
                                 )
                             }
 
@@ -289,6 +292,15 @@ fun AkEcuStimulatorApp(
                                 )
                             }
 
+                            AppRoute.HardwarePinout -> {
+                                HardwarePinoutScreen(
+                                    uiState = uiState,
+                                    btState = btState,
+                                    onBack = { viewModel.navigateBack() },
+                                    onOpenBluetoothSheet = { viewModel.setShowBtQuickSheet(true) }
+                                )
+                            }
+
                             AppRoute.Settings -> {
                                 SettingsScreen(
                                     btState = btState,
@@ -298,6 +310,7 @@ fun AkEcuStimulatorApp(
                                     onOpenBluetoothSettings = { viewModel.navigateTo(AppRoute.BluetoothDevices) },
                                     onOpenSavedPresets = { viewModel.navigateTo(AppRoute.SavedPresets) },
                                     onOpenHistory = { viewModel.navigateTo(AppRoute.StimulationHistory) },
+                                    onOpenHardwarePinout = { viewModel.openHardwarePinout() },
                                     onOpenContact = { viewModel.navigateTo(AppRoute.ContactInfo) }
                                 )
                             }
@@ -410,7 +423,8 @@ private fun AkBottomNavBar(
         AppRoute.BluetoothDevices,
         AppRoute.SavedPresets,
         AppRoute.StimulationHistory,
-        AppRoute.ContactInfo
+        AppRoute.ContactInfo,
+        AppRoute.HardwarePinout
     )
 
     Column {

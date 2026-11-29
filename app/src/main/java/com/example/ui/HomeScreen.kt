@@ -165,7 +165,7 @@ fun HomeScreen(
             // Option 2: SENSOR STIMULATION (with Sensor Image)
             HomeStimulationOptionCard(
                 title = "SENSOR STIMULATION",
-                subtitle = "Rail Pressure (FRP) • Coolant Temp • Speed • Boost MAP • Air Mass",
+                subtitle = "Rail Pressure (FRP) • Acceleration • Coolant Temp • Speed • MAP • MAF",
                 badgeText = "MULTI-SENSOR OUTPUT (NO CRANK/CAM)",
                 imageResId = R.drawable.img_sensor_stimulation_card_1794745516868,
                 accentColor = SignalGreen,

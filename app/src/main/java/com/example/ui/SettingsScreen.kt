@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.BluetoothConnected
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.DeveloperBoard
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.History
@@ -102,6 +103,7 @@ fun SettingsScreen(
     onOpenBluetoothSettings: () -> Unit,
     onOpenSavedPresets: () -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenHardwarePinout: () -> Unit,
     onOpenContact: () -> Unit
 ) {
     Box(
@@ -218,6 +220,16 @@ fun SettingsScreen(
                         subtitle = "View every ECU & Sensor stimulation log",
                         testTag = "settings_history_item",
                         onClick = onOpenHistory
+                    )
+
+                    SettingsMenuRowCard(
+                        icon = Icons.Default.DeveloperBoard,
+                        iconBgColors = listOf(Color(0xFF133B4A), Color(0xFF091E28)),
+                        iconTint = CyanGlow,
+                        title = "Hardware Pinout",
+                        subtitle = "Arduino Uno D2/D3 Crank-Cam, D11 Accel & Sensor Pins",
+                        testTag = "settings_pinout_item",
+                        onClick = onOpenHardwarePinout
                     )
 
                     SettingsMenuRowCard(

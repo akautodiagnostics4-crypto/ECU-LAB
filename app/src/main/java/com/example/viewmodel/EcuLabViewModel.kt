@@ -44,6 +44,7 @@ enum class AppRoute {
     SavedPresets,
     StimulationHistory,
     ContactInfo,
+    HardwarePinout,
     Settings
 }
 
@@ -225,7 +226,8 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
             rpm = s.rpm,
             frpBar = s.railPressure,
             ectCelsius = s.ectTemp,
-            vssKmh = s.vehicleSpeed
+            vssKmh = s.vehicleSpeed,
+            accelPercent = s.accelerator
         )
     }
 
@@ -277,6 +279,10 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
         navigateTo(AppRoute.SensorStimulation)
     }
 
+    fun openHardwarePinout() {
+        navigateTo(AppRoute.HardwarePinout)
+    }
+
     fun selectVehicleCategory(category: VehicleCategoryType) {
         _uiState.update {
             it.copy(
@@ -311,6 +317,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
                 railPressure = nextRail,
                 ectTemp = nextEct,
                 vehicleSpeed = nextSpeed,
+                accelerator = vehicle.defaultAccel.coerceIn(ACCEL_MIN, ACCEL_MAX),
                 boostMapKpa = vehicle.defaultBoostMap.coerceIn(MAP_MIN, MAP_MAX),
                 mafGramsSec = vehicle.defaultMaf.coerceIn(MAF_MIN, MAF_MAX),
                 camSyncEnabled = vehicle.defaultCamSync,
@@ -433,6 +440,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
                 railPressure = restoredRail.coerceIn(RAIL_MIN, RAIL_MAX),
                 ectTemp = v.defaultEct.coerceIn(ECT_MIN, ECT_MAX),
                 vehicleSpeed = v.defaultSpeed.coerceIn(SPEED_MIN, SPEED_MAX),
+                accelerator = v.defaultAccel.coerceIn(ACCEL_MIN, ACCEL_MAX),
                 boostMapKpa = v.defaultBoostMap.coerceIn(MAP_MIN, MAP_MAX),
                 mafGramsSec = v.defaultMaf.coerceIn(MAF_MIN, MAF_MAX),
                 camSyncEnabled = v.defaultCamSync,
@@ -464,6 +472,10 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
                 ecuPickedSensors = picked,
                 railPressure = (sensorVal ?: state.railPressure).coerceIn(RAIL_MIN, RAIL_MAX),
                 selectedCrankingMode = CrankingModePreset.CUSTOM
+            )
+            StimulableSensor.ACCELERATOR -> state.copy(
+                ecuPickedSensors = picked,
+                accelerator = (sensorVal ?: state.accelerator).coerceIn(ACCEL_MIN, ACCEL_MAX)
             )
             StimulableSensor.COOLANT_TEMP -> state.copy(
                 ecuPickedSensors = picked,
@@ -498,6 +510,9 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
         return when (fault.targetSensor) {
             StimulableSensor.RAIL_PRESSURE -> state.copy(
                 railPressure = v.defaultRail.coerceIn(RAIL_MIN, RAIL_MAX)
+            )
+            StimulableSensor.ACCELERATOR -> state.copy(
+                accelerator = v.defaultAccel.coerceIn(ACCEL_MIN, ACCEL_MAX)
             )
             StimulableSensor.COOLANT_TEMP -> state.copy(
                 ectTemp = v.defaultEct.coerceIn(ECT_MIN, ECT_MAX)
@@ -546,6 +561,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
     fun updateSensorValue(sensor: StimulableSensor, newVal: Int, immediate: Boolean = false) {
         when (sensor) {
             StimulableSensor.RAIL_PRESSURE -> updateRailPressure(newVal, immediate)
+            StimulableSensor.ACCELERATOR -> updateAccelerator(newVal, immediate)
             StimulableSensor.COOLANT_TEMP -> updateEctTemp(newVal, immediate)
             StimulableSensor.VEHICLE_SPEED -> updateVehicleSpeed(newVal, immediate)
             StimulableSensor.BOOST_PRESSURE -> updateBoostMap(newVal, immediate)
@@ -557,10 +573,26 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
         val s = _uiState.value
         return when (sensor) {
             StimulableSensor.RAIL_PRESSURE -> s.railPressure
+            StimulableSensor.ACCELERATOR -> s.accelerator
             StimulableSensor.COOLANT_TEMP -> s.ectTemp
             StimulableSensor.VEHICLE_SPEED -> s.vehicleSpeed
             StimulableSensor.BOOST_PRESSURE -> s.boostMapKpa
             StimulableSensor.AIR_MASS -> s.mafGramsSec
+        }
+    }
+
+    fun updateAccelerator(newAccel: Int, immediate: Boolean = false) {
+        val clamped = newAccel.coerceIn(ACCEL_MIN, ACCEL_MAX)
+        _uiState.update { it.copy(accelerator = clamped) }
+        if (_uiState.value.isSignalRunning || _uiState.value.isSensorStimulationRunning) {
+            val mode = bluetoothController.packetMode.value
+            if (mode == SerialPacketMode.ArduinoColonCommands || mode == SerialPacketMode.KeyValueCommands) {
+                bluetoothController.sendAccelCommand(clamped, immediate = immediate)
+            } else if (_uiState.value.isSensorStimulationRunning) {
+                transmitSensorOnlyFrame()
+            } else {
+                transmitEcuFrame()
+            }
         }
     }
 
@@ -789,7 +821,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
             railBar = s.railPressure,
             ectCelsius = if (StimulableSensor.COOLANT_TEMP in picked) s.ectTemp else s.selectedVehicle.defaultEct,
             speedKmh = if (StimulableSensor.VEHICLE_SPEED in picked) s.vehicleSpeed else 0,
-            accelPercent = s.accelerator,
+            accelPercent = if (StimulableSensor.ACCELERATOR in picked) s.accelerator else 0,
             boostMapKpa = if (StimulableSensor.BOOST_PRESSURE in picked) s.boostMapKpa else 100,
             mafGramsSec = if (StimulableSensor.AIR_MASS in picked) s.mafGramsSec else 0,
             camSyncEnabled = s.camSyncEnabled,
@@ -803,6 +835,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
         bluetoothController.sendSensorOnlyFrame(
             selectedSensors = s.sensorStimulationTicked.map { it.id }.toSet(),
             railBar = s.railPressure,
+            accelPercent = s.accelerator,
             ectCelsius = s.ectTemp,
             speedKmh = s.vehicleSpeed,
             boostMapKpa = s.boostMapKpa,

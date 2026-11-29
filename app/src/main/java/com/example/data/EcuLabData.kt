@@ -55,6 +55,16 @@ enum class StimulableSensor(
         step = 10,
         defaultValue = 350
     ),
+    ACCELERATOR(
+        id = "accel",
+        title = "Acceleration Pedal",
+        shortLabel = "ACC",
+        unit = "%",
+        minValue = 0,
+        maxValue = 100,
+        step = 2,
+        defaultValue = 0
+    ),
     COOLANT_TEMP(
         id = "ect",
         title = "Coolant Temp",
@@ -1258,3 +1268,143 @@ class StimulationHistoryRepository(private val dao: StimulationHistoryDao) {
         dao.clearAllHistory()
     }
 }
+
+enum class ArduinoPinCategory(val label: String) {
+    ALL("ALL PINS"),
+    CRANK_CAM("CRANK / CAM"),
+    ANALOG_PWM("PWM -> RC 0-5V"),
+    SERIAL("BT SERIAL")
+}
+
+data class ArduinoPinAssignment(
+    val pin: String,
+    val portRegister: String,
+    val signalName: String,
+    val shortTag: String,
+    val category: ArduinoPinCategory,
+    val signalFormat: String,
+    val serialCommand: String,
+    val wiringNote: String,
+    val requiresRcFilter: Boolean = false
+)
+
+object HardwarePinoutCatalog {
+    val pins: List<ArduinoPinAssignment> = listOf(
+        ArduinoPinAssignment(
+            pin = "D2",
+            portRegister = "PD2 (PORTD Bit 2)",
+            signalName = "Crankshaft Signal (CKP)",
+            shortTag = "CRANK",
+            category = ArduinoPinCategory.CRANK_CAM,
+            signalFormat = "Digital PORTD Tooth Pulse",
+            serialCommand = "VEH:<id>, RPM:0–4500, START / STOP",
+            wiringNote = "Primary crankshaft trigger wheel output (60-2, 36-2, 36-1, 44-2, 24-2, 12-1). Connect to ECU CKP input via series protection resistor or NPN buffer."
+        ),
+        ArduinoPinAssignment(
+            pin = "D3",
+            portRegister = "PD3 (PORTD Bit 3)",
+            signalName = "Camshaft Sync Signal (CMP)",
+            shortTag = "CAM",
+            category = ArduinoPinCategory.CRANK_CAM,
+            signalFormat = "Digital PORTD Phase Pulse",
+            serialCommand = "CAM:1 / CAM:0",
+            wiringNote = "Phase-locked camshaft window output synchronized to D2 crank teeth. Disabled automatically when Cam Sync is switched off (Crank Only)."
+        ),
+        ArduinoPinAssignment(
+            pin = "D11",
+            portRegister = "PB3 (Timer2 OC2A)",
+            signalName = "Acceleration Pedal (APP)",
+            shortTag = "ACC",
+            category = ArduinoPinCategory.ANALOG_PWM,
+            signalFormat = "PWM 0–255 -> RC 0–5V Analog Filter",
+            serialCommand = "ACC:0–100",
+            wiringNote = "0–100% accelerator slider maps to 8-bit PWM duty (0–255). Feed through an RC low-pass filter (10 kOhm + 10 uF) to output smooth 0.00V–5.00V analog pedal voltage.",
+            requiresRcFilter = true
+        ),
+        ArduinoPinAssignment(
+            pin = "D5",
+            portRegister = "PD5 (Timer0 OC0B)",
+            signalName = "Rail Pressure Sensor (FRP)",
+            shortTag = "FRP",
+            category = ArduinoPinCategory.ANALOG_PWM,
+            signalFormat = "PWM 0–255 -> RC 0.50V–4.50V Filter",
+            serialCommand = "FRP:0–1800",
+            wiringNote = "Common rail pressure (0–1800 bar) mapped linearly to 0.50V–4.50V after the RC low-pass filter for Bosch EDC17 / MD1 / Delphi ECUs.",
+            requiresRcFilter = true
+        ),
+        ArduinoPinAssignment(
+            pin = "D6",
+            portRegister = "PD6 (Timer0 OC0A)",
+            signalName = "Coolant Temperature (ECT)",
+            shortTag = "ECT",
+            category = ArduinoPinCategory.ANALOG_PWM,
+            signalFormat = "PWM 0–255 -> RC 0–5V Analog Filter",
+            serialCommand = "ECT:-10–120",
+            wiringNote = "Simulates -10°C to 120°C coolant temperature signal through an RC smoothing filter into the ECU ECT analog channel.",
+            requiresRcFilter = true
+        ),
+        ArduinoPinAssignment(
+            pin = "D9",
+            portRegister = "PB1 (Timer1 OC1A)",
+            signalName = "Vehicle Speed Sensor (VSS)",
+            shortTag = "VSS",
+            category = ArduinoPinCategory.ANALOG_PWM,
+            signalFormat = "Digital / PWM Speed Pulse (0–160 km/h)",
+            serialCommand = "VSS:0–160",
+            wiringNote = "Outputs vehicle speed signal (0–160 km/h) for ECU road-speed input and instrument cluster testing."
+        ),
+        ArduinoPinAssignment(
+            pin = "D10",
+            portRegister = "PB2 (Timer1 OC1B)",
+            signalName = "Boost Pressure / Air Mass (MAP / MAF)",
+            shortTag = "MAP/MAF",
+            category = ArduinoPinCategory.ANALOG_PWM,
+            signalFormat = "PWM 0–255 -> RC 0–5V Analog Filter",
+            serialCommand = "MAP:100–300, MAF:0–500",
+            wiringNote = "Auxiliary analog sensor channel smoothed via RC low-pass filter for turbo boost MAP (100–300 kPa) or MAF (0–500 g/s) bench testing.",
+            requiresRcFilter = true
+        ),
+        ArduinoPinAssignment(
+            pin = "D0 / D1",
+            portRegister = "PD0 RX / PD1 TX (UART)",
+            signalName = "HC-05 Bluetooth Serial Link",
+            shortTag = "UART",
+            category = ArduinoPinCategory.SERIAL,
+            signalFormat = "9600 baud 8N1 TTL Serial",
+            serialCommand = "Newline ASCII (\\n) • OK:* Replies",
+            wiringNote = "Wire HC-05 TXD -> Arduino D0 (RX) and Arduino D1 (TX) -> 1k/2k resistor divider -> HC-05 RXD (3.3V logic). Share common GND."
+        )
+    )
+
+    fun accelPwmByte(percent: Int): Int {
+        val clamped = percent.coerceIn(0, 100)
+        return ((clamped / 100f) * 255f + 0.5f).toInt().coerceIn(0, 255)
+    }
+
+    fun accelRcVoltage(percent: Int): Float {
+        val clamped = percent.coerceIn(0, 100)
+        return (clamped / 100f) * 5.0f
+    }
+
+    fun accelRcVoltageString(percent: Int): String {
+        return String.format(Locale.US, "%.2fV", accelRcVoltage(percent))
+    }
+
+    fun filterPins(category: ArduinoPinCategory, query: String): List<ArduinoPinAssignment> {
+        val byCategory = if (category == ArduinoPinCategory.ALL) {
+            pins
+        } else {
+            pins.filter { it.category == category }
+        }
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return byCategory
+        return byCategory.filter { item ->
+            item.pin.contains(trimmed, ignoreCase = true) ||
+                item.portRegister.contains(trimmed, ignoreCase = true) ||
+                item.signalName.contains(trimmed, ignoreCase = true) ||
+                item.shortTag.contains(trimmed, ignoreCase = true) ||
+                item.serialCommand.contains(trimmed, ignoreCase = true)
+        }
+    }
+}
+
