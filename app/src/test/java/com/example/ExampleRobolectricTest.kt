@@ -297,4 +297,62 @@ class ExampleRobolectricTest {
         assertTrue(vm.navigateBack())
         assertEquals(AppRoute.EcuControlDeck, vm.uiState.value.currentRoute)
     }
+
+    @Test
+    fun `rearranged lcv lineup and generic filter tab match exact order subtitles and arduino veh ids`() {
+        val lcvBrands = VehicleCatalog.brandsForCategory(VehicleCategoryType.LCV)
+        assertEquals(
+            listOf("TATA", "MAHINDRA", "ASHOK LEYLAND", "FORCE", "BHARATBENZ", "GENERIC"),
+            lcvBrands
+        )
+
+        val lcvLineup = VehicleCatalog.vehiclesForCategory(VehicleCategoryType.LCV)
+        assertEquals(23, lcvLineup.size)
+
+        val expected = listOf(
+            // 1. MAHINDRA LCV & PICKUP
+            Triple("Bolero Pik-Up CRDe", "LCV • Bosch EDC17C55 / BOLERO-PICKUP", 10),
+            Triple("Bolero Power+ / Camper", "LCV • Bosch EDC17C63", 15),
+            Triple("Genio CRDe", "LCV • Bosch EDC17C55", 9),
+            Triple("Supro Profit Truck (BS4)", "LCV • Bosch EDC17C61", 45),
+            Triple("Supro Profit Truck (BS6 2-Cyl)", "LCV • Bosch MD1CS018", 49),
+            Triple("Jeeto / Maxitruck (BS4 3-Cyl)", "LCV • Delphi DCM2.5", 25),
+            Triple("Jeeto Plus (BS6 1-Cyl)", "LCV • Bosch MD1CS018", 48),
+            Triple("Maxximo Plus (2-Cyl)", "LCV • 60-2 Crank Only", 7),
+            // 2. TATA LCV & LIGHT TRUCK
+            Triple("Ace Gold (1-Cyl)", "LCV • Delphi DCM2.5 (Crank Only)", 1),
+            Triple("Intra V30 / V50", "LCV • Delphi DCM7.1AP BS6", 39),
+            Triple("Yodha Pickup", "LCV • Delphi DCM7.1AP BS6", 39),
+            Triple("407 Gold SFC", "LCV • Bosch MD1CS018 / 1212", 46),
+            Triple("709g / Ultra T.7", "LCV • Truck BS6 Profile", 38),
+            // 3. ASHOK LEYLAND
+            Triple("Dost / Dost+ / Bada Dost", "LCV • Delphi DCM2.5 / BS6", 35),
+            Triple("Partner 4-Tyre / 6-Tyre", "LCV • Hino / Leyland 60-2", 35),
+            // 4. FORCE MOTORS
+            Triple("Traveller / Urbania / Trax", "LCV • Bosch EDC16 / EDC17", 37),
+            // 5. BHARATBENZ
+            Triple("BharatBenz LCV / MD6", "Commercial • Truck BS6", 38),
+            // 6. GENERIC TRIGGER WHEELS
+            Triple("60-2 Standard", "GENERIC • Universal 60-2 Trigger Wheel", 21),
+            Triple("36-2 Wheel", "GENERIC • Universal 36-2 Trigger Wheel", 19),
+            Triple("36-1 Wheel", "GENERIC • Universal 36-1 Trigger Wheel", 18),
+            Triple("44-2 Wheel", "GENERIC • Universal 44-2 Trigger Wheel", 20),
+            Triple("24-2 Wheel", "GENERIC • Universal 24-2 Trigger Wheel", 17),
+            Triple("12-1 Wheel", "GENERIC • Universal 12-1 Trigger Wheel", 16)
+        )
+
+        expected.forEachIndexed { index, (name, subtitle, vehId) ->
+            val v = lcvLineup[index]
+            assertEquals("Mismatch model at $index", name, v.modelName)
+            assertEquals("Mismatch subtitle at $index", subtitle, "${v.displayCategoryLabel} • ${v.ecuSystem}")
+            assertEquals("Mismatch VEH ID at $index", vehId, v.arduinoVehId)
+        }
+
+        val genericTabVehicles = VehicleCatalog.vehiclesForCategoryAndBrand(VehicleCategoryType.LCV, "GENERIC")
+        assertEquals(
+            listOf("60-2 Standard", "36-2 Wheel", "36-1 Wheel", "44-2 Wheel", "24-2 Wheel", "12-1 Wheel"),
+            genericTabVehicles.map { it.modelName }
+        )
+    }
 }
+

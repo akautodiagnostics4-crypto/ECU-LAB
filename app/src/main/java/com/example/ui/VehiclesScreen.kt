@@ -301,7 +301,8 @@ fun CategoryVehiclesScreen(
             base.filter {
                 it.modelName.contains(q, ignoreCase = true) ||
                     it.brand.contains(q, ignoreCase = true) ||
-                    it.ecuSystem.contains(q, ignoreCase = true)
+                    it.ecuSystem.contains(q, ignoreCase = true) ||
+                    it.displayCategoryLabel.contains(q, ignoreCase = true)
             }
         }
     }
@@ -544,7 +545,7 @@ private fun VehicleProfileCard(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "${vehicle.category} • ${vehicle.ecuSystem}",
+                        text = "${vehicle.displayCategoryLabel} • ${vehicle.ecuSystem}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary,
                         maxLines = 1,
