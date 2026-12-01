@@ -172,7 +172,7 @@ fun SavedPresetsScreen(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Adjust RPM, Rail Pressure, ECT, Speed, MAP Boost, and MAF in the Control tab, then tap the Save icon in the top-right corner.",
+                            text = "Adjust RPM, Rail Pressure, Accelerator Pedal, ECT, and Speed in the Control tab, then tap the Save icon in the top-right corner.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextSecondary
                         )
@@ -253,9 +253,9 @@ fun SavedPresetsScreen(
                                 ) {
                                     PresetMetricBadge("RPM", "${preset.rpm}")
                                     PresetMetricBadge("RAIL", "${preset.railPressure}b")
+                                    PresetMetricBadge("APP", "${preset.accelerator}%")
                                     PresetMetricBadge("ECT", "${preset.ectTemp}°C")
-                                    PresetMetricBadge("MAP", "${preset.boostMapKpa}kPa")
-                                    PresetMetricBadge("MAF", "${preset.mafGramsSec}g/s")
+                                    PresetMetricBadge("VSS", "${preset.vehicleSpeed}km/h")
                                 }
                             }
                         }

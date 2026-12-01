@@ -54,7 +54,6 @@ import com.example.ui.BootLoadingScreen
 import com.example.ui.CategoryVehiclesScreen
 import com.example.ui.ContactScreen
 import com.example.ui.DeviceScreen
-import com.example.ui.EcuCategorySelectionScreen
 import com.example.ui.EcuControlDeckScreen
 import com.example.ui.HardwarePinoutScreen
 import com.example.ui.Hc05ConnectionBottomSheet
@@ -167,15 +166,7 @@ fun AkEcuStimulatorApp(
                                 )
                             }
 
-                            AppRoute.EcuCategories -> {
-                                EcuCategorySelectionScreen(
-                                    btState = btState,
-                                    onBack = { viewModel.navigateBack() },
-                                    onOpenBluetoothSheet = { viewModel.setShowBtQuickSheet(true) },
-                                    onSelectCategory = { viewModel.selectVehicleCategory(it) }
-                                )
-                            }
-
+                            AppRoute.EcuCategories,
                             AppRoute.CategoryVehicles -> {
                                 CategoryVehiclesScreen(
                                     category = uiState.selectedCategory,
@@ -185,6 +176,7 @@ fun AkEcuStimulatorApp(
                                     btState = btState,
                                     onBack = { viewModel.navigateBack() },
                                     onOpenBluetoothSheet = { viewModel.setShowBtQuickSheet(true) },
+                                    onSelectCategory = { viewModel.selectVehicleCategory(it) },
                                     onSelectBrandFilter = { viewModel.selectBrandFilter(it) },
                                     onSearchQueryChange = { viewModel.updateVehicleSearchQuery(it) },
                                     onSelectVehicle = { viewModel.selectVehicle(it) }
@@ -198,11 +190,12 @@ fun AkEcuStimulatorApp(
                                     lastArduinoAck = lastArduinoAck,
                                     onBack = { viewModel.navigateBack() },
                                     onOpenBluetoothSheet = { viewModel.setShowBtQuickSheet(true) },
-                                    onSwitchVehicle = { viewModel.navigateTo(AppRoute.EcuCategories) },
+                                    onSwitchVehicle = { viewModel.openEcuStimulation() },
                                     onSelectCrankingMode = { viewModel.selectCrankingMode(it) },
                                     onRpmChange = { rpm, immediate -> viewModel.updateRpm(rpm, immediate) },
                                     onRailChange = { rail, immediate -> viewModel.updateRailPressure(rail, immediate) },
                                     onCamSyncToggle = { viewModel.toggleCamSync(it) },
+                                    onCamPolarityChange = { viewModel.setCamPolarityInverted(it) },
                                     onToggleSensorPick = { viewModel.toggleEcuPickedSensor(it) },
                                     onSensorValueChange = { sensor, v, immediate ->
                                         viewModel.updateSensorValue(sensor, v, immediate)

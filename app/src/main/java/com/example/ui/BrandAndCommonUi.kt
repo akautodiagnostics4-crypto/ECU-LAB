@@ -63,36 +63,36 @@ import com.example.ui.theme.TitaniumSilver
 import com.example.ui.theme.WarningAmber
 
 /**
- * Selects the authentic vehicle picture drawable for each LCV profile,
- * prioritizing the user-uploaded vehicle images by model ID.
+ * Returns uploaded real vehicle photo drawable IDs for supported LCV profiles,
+ * or null when the card should render a crisp custom vector silhouette thumbnail.
  */
-fun vehiclePreviewDrawable(vehicle: VehicleModel): Int {
+fun vehiclePreviewDrawableOrNull(vehicle: VehicleModel): Int? {
     return when (vehicle.id) {
         "tata_intra_v30_v50" -> R.drawable.vehicle_tata_intra
-        "mahindra_bolero_pickup",
-        "mahindra_bolero_bs6_md1" -> R.drawable.vehicle_mahindra_pickup
+        "mahindra_bolero_pickup" -> R.drawable.vehicle_mahindra_pickup
         "mahindra_bolero_camper" -> R.drawable.vehicle_mahindra_bolero
         "mahindra_supro",
         "mahindra_supro_bs6" -> R.drawable.vehicle_mahindra_supro
         "mahindra_jeeto",
         "mahindra_jeeto_3cy" -> R.drawable.vehicle_mahindra_jeeto
         "mahindra_maxximo" -> R.drawable.vehicle_mahindra_maxximo
-        "mahindra_loadking_optimo" -> R.drawable.vehicle_mahindra_loadking
-        "mahindra_furio_7" -> R.drawable.vehicle_mahindra_furio7
         "ashok_leyland_dost" -> R.drawable.vehicle_ashok_dost
-        "ashok_leyland_bada_dost" -> R.drawable.vehicle_ashok_bada_dost
-        "ashok_leyland_saathi" -> R.drawable.vehicle_ashok_saathi
-        else -> when (vehicle.visualType) {
-            VehicleVisualType.CAR_HATCH,
-            VehicleVisualType.CAR_SEDAN -> R.drawable.img_car_front_glow_1794742208220
-            VehicleVisualType.MINI_TRUCK -> R.drawable.img_lcv_minitruck_ace_1794745518081
-            VehicleVisualType.PICKUP -> R.drawable.img_lcv_pickup_bolero_1794745518078
-            VehicleVisualType.VAN -> R.drawable.img_lcv_force_traveller_1794749348476
-            VehicleVisualType.SUV -> R.drawable.img_vehicle_suv_bench_1794742208615
-            VehicleVisualType.COMMERCIAL_TRUCK -> R.drawable.img_vehicle_truck_bench_1794742209701
-            VehicleVisualType.BUS -> R.drawable.img_category_bus_1794747200488
-            VehicleVisualType.TRIGGER_WHEEL -> R.drawable.img_ecu_hardware_box_1794742207159
-        }
+        else -> null
+    }
+}
+
+fun vehiclePreviewDrawable(vehicle: VehicleModel): Int {
+    return vehiclePreviewDrawableOrNull(vehicle) ?: when (vehicle.visualType) {
+        VehicleVisualType.CAR_HATCH,
+        VehicleVisualType.CAR_SEDAN -> R.drawable.img_car_front_glow_1794742208220
+        VehicleVisualType.MINI_TRUCK -> R.drawable.img_lcv_minitruck_ace_1794745518081
+        VehicleVisualType.PICKUP -> R.drawable.img_lcv_pickup_bolero_1794745518078
+        VehicleVisualType.VAN -> R.drawable.img_lcv_force_traveller_1794749348476
+        VehicleVisualType.SUV -> R.drawable.img_vehicle_suv_bench_1794742208615
+        VehicleVisualType.COMMERCIAL_TRUCK -> R.drawable.img_vehicle_truck_bench_1794742209701
+        VehicleVisualType.ECU_CHIP,
+        VehicleVisualType.TRIGGER_WHEEL,
+        VehicleVisualType.METER_CLUSTER -> R.drawable.img_ecu_hardware_box_1794742207159
     }
 }
 
@@ -106,10 +106,7 @@ fun isLightStudioVehicleDrawable(vehicle: VehicleModel): Boolean {
         "mahindra_bolero_camper",
         "mahindra_jeeto",
         "mahindra_jeeto_3cy",
-        "mahindra_maxximo",
-        "mahindra_furio_7",
-        "mahindra_loadking_optimo",
-        "ashok_leyland_bada_dost"
+        "mahindra_maxximo"
     )
 }
 
@@ -719,6 +716,139 @@ fun VehicleBrandBadge(
                 )
             }
 
+            upper.contains("NISSAN") -> {
+                // Nissan Chrome Ring + Horizontal Nameplate Bar
+                drawCircle(
+                    color = Color(0xFF0E1524),
+                    radius = w * 0.43f,
+                    center = Offset(cx, cy)
+                )
+                drawArc(
+                    color = TitaniumSilver,
+                    startAngle = 25f,
+                    sweepAngle = 130f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.14f, h * 0.14f),
+                    size = Size(w * 0.72f, h * 0.72f),
+                    style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
+                )
+                drawArc(
+                    color = TitaniumSilver,
+                    startAngle = 205f,
+                    sweepAngle = 130f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.14f, h * 0.14f),
+                    size = Size(w * 0.72f, h * 0.72f),
+                    style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
+                )
+                drawRoundRect(
+                    color = Color(0xFF1A2438),
+                    topLeft = Offset(w * 0.08f, h * 0.38f),
+                    size = Size(w * 0.84f, h * 0.24f),
+                    cornerRadius = CornerRadius(3.dp.toPx())
+                )
+                drawLine(
+                    color = TextWhite,
+                    start = Offset(w * 0.14f, cy),
+                    end = Offset(w * 0.86f, cy),
+                    strokeWidth = 2.2.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+
+            upper.contains("SKODA") -> {
+                // Skoda Emerald Winged-Arrow Emblem
+                drawCircle(
+                    color = Color(0xFF0E1626),
+                    radius = w * 0.44f,
+                    center = Offset(cx, cy)
+                )
+                drawCircle(
+                    color = Color(0xFF4BA82E),
+                    radius = w * 0.40f,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 2.2.dp.toPx())
+                )
+                val arrow = Path().apply {
+                    moveTo(w * 0.24f, h * 0.56f)
+                    lineTo(w * 0.50f, h * 0.24f)
+                    lineTo(w * 0.76f, h * 0.44f)
+                    lineTo(w * 0.56f, h * 0.50f)
+                    lineTo(w * 0.70f, h * 0.68f)
+                    close()
+                }
+                drawPath(path = arrow, color = Color(0xFF4BA82E))
+            }
+
+            upper.contains("DELPHI") -> {
+                // Delphi Precision ECU Chip Badge
+                drawRoundRect(
+                    color = Color(0xFF0A1628),
+                    topLeft = Offset(w * 0.08f, h * 0.08f),
+                    size = Size(w * 0.84f, h * 0.84f),
+                    cornerRadius = CornerRadius(7.dp.toPx())
+                )
+                drawRoundRect(
+                    color = CyanGlow,
+                    topLeft = Offset(w * 0.24f, h * 0.24f),
+                    size = Size(w * 0.52f, h * 0.52f),
+                    cornerRadius = CornerRadius(4.dp.toPx()),
+                    style = Stroke(width = 2.dp.toPx())
+                )
+                drawCircle(color = Color(0xFFE53935), radius = w * 0.12f, center = Offset(cx, cy))
+            }
+
+            upper.contains("BOSCH") -> {
+                // Bosch Silver Armature Circle in Crimson/Gunmetal Housing
+                drawCircle(
+                    color = Color(0xFF141824),
+                    radius = w * 0.44f,
+                    center = Offset(cx, cy)
+                )
+                drawCircle(
+                    color = Color(0xFFE53935),
+                    radius = w * 0.42f,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 2.dp.toPx())
+                )
+                drawCircle(
+                    color = TitaniumSilver,
+                    radius = w * 0.28f,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 2.2.dp.toPx())
+                )
+                drawRect(
+                    color = TitaniumSilver,
+                    topLeft = Offset(w * 0.36f, h * 0.28f),
+                    size = Size(w * 0.28f, h * 0.44f)
+                )
+            }
+
+            upper.contains("TEST") -> {
+                // Cluster & EPS Square-Wave Gauge Badge
+                drawCircle(
+                    color = Color(0xFF0D1729),
+                    radius = w * 0.44f,
+                    center = Offset(cx, cy)
+                )
+                drawArc(
+                    color = Color(0xFFFFB300),
+                    startAngle = 140f,
+                    sweepAngle = 260f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.16f, h * 0.16f),
+                    size = Size(w * 0.68f, h * 0.68f),
+                    style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
+                )
+                drawLine(
+                    color = SignalGreen,
+                    start = Offset(cx, cy),
+                    end = Offset(w * 0.72f, h * 0.30f),
+                    strokeWidth = 2.4.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+
             upper.contains("GENERIC") -> {
                 // Generic Toothed Reluctor Ring with Missing Tooth Gap
                 drawCircle(
@@ -744,39 +874,23 @@ fun VehicleBrandBadge(
             }
 
             else -> {
-                // Volkswagen Filled VW Blue Circle + Crisp White Stacked V/W
+                // Default Precision ECU/Vehicle Badge
                 drawCircle(
-                    color = Color(0xFF003B7E),
+                    color = Color(0xFF0E1B33),
                     radius = w * 0.43f,
                     center = Offset(cx, cy)
                 )
                 drawCircle(
-                    color = TitaniumSilver,
+                    color = CyanGlow,
                     radius = w * 0.43f,
                     center = Offset(cx, cy),
-                    style = Stroke(width = 1.6.dp.toPx())
+                    style = Stroke(width = 1.8.dp.toPx())
                 )
-                val vPath = Path().apply {
-                    moveTo(w * 0.32f, h * 0.24f)
-                    lineTo(cx, h * 0.48f)
-                    lineTo(w * 0.68f, h * 0.24f)
-                }
-                val wPath = Path().apply {
-                    moveTo(w * 0.24f, h * 0.42f)
-                    lineTo(w * 0.38f, h * 0.76f)
-                    lineTo(cx, h * 0.56f)
-                    lineTo(w * 0.62f, h * 0.76f)
-                    lineTo(w * 0.76f, h * 0.42f)
-                }
-                drawPath(
-                    path = vPath,
-                    color = TextWhite,
-                    style = Stroke(width = 2.3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-                )
-                drawPath(
-                    path = wPath,
-                    color = TextWhite,
-                    style = Stroke(width = 2.3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                drawCircle(
+                    color = TitaniumSilver,
+                    radius = w * 0.18f,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 2.dp.toPx())
                 )
             }
         }
@@ -919,42 +1033,6 @@ fun SensorLogoBadge(
                         radius = w * 0.08f,
                         center = Offset(cx, cy)
                     )
-                }
-
-                StimulableSensor.BOOST_PRESSURE -> {
-                    // Turbo snail housing + boost arrow
-                    drawCircle(
-                        color = accentColor,
-                        radius = w * 0.32f,
-                        center = Offset(cx * 0.9f, cy * 1.05f),
-                        style = Stroke(width = 2.5.dp.toPx())
-                    )
-                    drawCircle(
-                        color = TitaniumSilver,
-                        radius = w * 0.10f,
-                        center = Offset(cx * 0.9f, cy * 1.05f)
-                    )
-                    drawLine(
-                        color = accentColor,
-                        start = Offset(cx * 0.9f, h * 0.18f),
-                        end = Offset(w * 0.90f, h * 0.18f),
-                        strokeWidth = 2.8.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                }
-
-                StimulableSensor.AIR_MASS -> {
-                    // Triple aerodynamic airflow streams
-                    listOf(0.28f, 0.50f, 0.72f).forEachIndexed { idx, yFrac ->
-                        val endX = if (idx == 1) 0.92f else 0.78f
-                        drawLine(
-                            color = if (idx == 1) accentColor else TitaniumSilver,
-                            start = Offset(w * 0.10f, h * yFrac),
-                            end = Offset(w * endX, h * yFrac),
-                            strokeWidth = 2.4.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
-                    }
                 }
             }
         }

@@ -124,6 +124,7 @@ fun EcuControlDeckScreen(
     onRpmChange: (Int, Boolean) -> Unit,
     onRailChange: (Int, Boolean) -> Unit,
     onCamSyncToggle: (Boolean) -> Unit,
+    onCamPolarityChange: (Boolean) -> Unit,
     onToggleSensorPick: (StimulableSensor) -> Unit,
     onSensorValueChange: (StimulableSensor, Int, Boolean) -> Unit,
     onOpenObdFaultSheet: () -> Unit,
@@ -490,47 +491,138 @@ fun EcuControlDeckScreen(
                     )
                 }
 
-                // Cam Sync Switch (CAM:1 / CAM:0)
+                // Cam Sync Switch (CAM:1 / CAM:0) + Cam Polarity Segmented Toggle (CAMINV:0 / CAMINV:1)
                 item {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .brushedMetalPanel(cornerRadius = 14.dp, borderColor = BorderSubtle)
                             .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.Sensors,
-                                contentDescription = "Cam Sync",
-                                tint = if (uiState.camSyncEnabled) SignalGreen else TextMuted,
-                                modifier = Modifier.size(22.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Sensors,
+                                    contentDescription = "Cam Sync",
+                                    tint = if (uiState.camSyncEnabled) SignalGreen else TextMuted,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = "Camshaft Sync Signal",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = TextWhite,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = if (uiState.camSyncEnabled) "Enabled with Crank (CAM:1)" else "Crank Only (CAM:0)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (uiState.camSyncEnabled) SignalGreen else TextSecondary
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = uiState.camSyncEnabled,
+                                onCheckedChange = onCamSyncToggle,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = TextWhite,
+                                    checkedTrackColor = SignalGreen
+                                ),
+                                modifier = Modifier.testTag("cam_sync_switch")
                             )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column {
+                        }
+
+                        // Compact Segmented Toggle: Cam Polarity: NORMAL | INVERTED
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(RecessedWell)
+                                .border(1.dp, BorderSubtle, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Camshaft Sync Signal",
-                                    style = MaterialTheme.typography.titleMedium,
+                                    text = "Cam Polarity",
+                                    style = MaterialTheme.typography.labelLarge,
                                     color = TextWhite,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = if (uiState.camSyncEnabled) "Enabled with Crank (CAM:1)" else "Crank Only (CAM:0)",
+                                    text = if (uiState.camPolarityInverted) "Inverted (CAMINV:1)" else "Normal (CAMINV:0)",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (uiState.camSyncEnabled) SignalGreen else TextSecondary
+                                    color = if (uiState.camPolarityInverted) WarningAmber else CyanGlow
                                 )
                             }
+
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(DeepObsidian)
+                                    .border(1.dp, BorderSubtle, RoundedCornerShape(9.dp))
+                                    .padding(2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                val isNormal = !uiState.camPolarityInverted
+                                Box(
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(7.dp))
+                                        .background(if (isNormal) ElectricBlue.copy(alpha = 0.30f) else Color.Transparent)
+                                        .border(
+                                            width = if (isNormal) 1.2.dp else 0.dp,
+                                            color = if (isNormal) CyanGlow else Color.Transparent,
+                                            shape = RoundedCornerShape(7.dp)
+                                        )
+                                        .clickable { onCamPolarityChange(false) }
+                                        .padding(horizontal = 12.dp)
+                                        .testTag("cam_polarity_normal"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "NORMAL",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (isNormal) CyanGlow else TextMuted,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+
+                                val isInverted = uiState.camPolarityInverted
+                                Box(
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(7.dp))
+                                        .background(if (isInverted) WarningAmber.copy(alpha = 0.24f) else Color.Transparent)
+                                        .border(
+                                            width = if (isInverted) 1.2.dp else 0.dp,
+                                            color = if (isInverted) WarningAmber else Color.Transparent,
+                                            shape = RoundedCornerShape(7.dp)
+                                        )
+                                        .clickable { onCamPolarityChange(true) }
+                                        .padding(horizontal = 12.dp)
+                                        .testTag("cam_polarity_inverted"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "INVERTED",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (isInverted) WarningAmber else TextMuted,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
                         }
-                        Switch(
-                            checked = uiState.camSyncEnabled,
-                            onCheckedChange = onCamSyncToggle,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = TextWhite,
-                                checkedTrackColor = SignalGreen
-                            ),
-                            modifier = Modifier.testTag("cam_sync_switch")
-                        )
                     }
                 }
 
@@ -673,12 +765,11 @@ fun EcuControlDeckScreen(
 /**
  * SENSOR STIMULATION Screen:
  * - Strictly Sensor Simulation ONLY (NO Crank and NO Cam signals)
- * - Uses updated ranges:
+ * - Uses active hardware channels:
  *   Rail Pressure FRP (0 - 1800 bar / 0.50V - 4.50V)
+ *   Accelerator Pedal APP (0 - 100% / APP1 0.75-4.20V, APP2 0.38-2.10V)
  *   Coolant Temp ECT (-10 - 120 °C)
  *   Vehicle Speed VSS (0 - 160 km/h)
- *   Boost Pressure MAP (100 - 300 kPa)
- *   Air Mass MAF (0 - 500 g/s)
  */
 @Composable
 fun SensorStimulationScreen(
@@ -917,9 +1008,7 @@ private fun SensorPickAndTuneCard(
         sensor == StimulableSensor.RAIL_PRESSURE -> GoldAccent
         sensor == StimulableSensor.ACCELERATOR -> Color(0xFFFF8C24)
         sensor == StimulableSensor.COOLANT_TEMP -> SignalGreen
-        sensor == StimulableSensor.VEHICLE_SPEED -> ElectricBlue
-        sensor == StimulableSensor.BOOST_PRESSURE -> CyanGlow
-        else -> SignalGreen
+        else -> ElectricBlue
     }
 
     Column(
@@ -1078,6 +1167,60 @@ private fun SensorPickAndTuneCard(
                     testTag = "${testTagPrefix}_inc",
                     onClick = { onValueChange(currentValue + sensor.step, true) }
                 )
+            }
+        }
+
+        // Dual-track live voltage readouts under Accelerator Pedal slider
+        if (sensor == StimulableSensor.ACCELERATOR) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(RecessedWell)
+                        .border(1.dp, GoldAccent.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = "APP1 (D11): ${StimulableSensor.app1VoltageString(currentValue)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = GoldAccent,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.testTag("${testTagPrefix}_app1_voltage")
+                    )
+                    Text(
+                        text = "Range: 0.75V – 4.20V",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
+                        fontSize = 10.sp
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(RecessedWell)
+                        .border(1.dp, CyanGlow.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = "APP2 (D10): ${StimulableSensor.app2VoltageString(currentValue)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = CyanGlow,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.testTag("${testTagPrefix}_app2_voltage")
+                    )
+                    Text(
+                        text = "Range: 0.38V – 2.10V",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
+                        fontSize = 10.sp
+                    )
+                }
             }
         }
     }
@@ -1342,7 +1485,7 @@ private fun SavePresetDialog(
         text = {
             Column {
                 Text(
-                    text = "Save current RPM, Rail Pressure, ECT, Speed, Boost MAP, and MAF configuration.",
+                    text = "Save current RPM, Rail Pressure, Accelerator Pedal, ECT, Speed, and Cam configuration.",
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Spacer(modifier = Modifier.height(12.dp))
@@ -1380,7 +1523,5 @@ private fun sensorValueFromState(uiState: EcuControlUiState, sensor: StimulableS
         StimulableSensor.ACCELERATOR -> uiState.accelerator
         StimulableSensor.COOLANT_TEMP -> uiState.ectTemp
         StimulableSensor.VEHICLE_SPEED -> uiState.vehicleSpeed
-        StimulableSensor.BOOST_PRESSURE -> uiState.boostMapKpa
-        StimulableSensor.AIR_MASS -> uiState.mafGramsSec
     }
 }

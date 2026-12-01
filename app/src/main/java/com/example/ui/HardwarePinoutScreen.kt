@@ -92,8 +92,8 @@ fun HardwarePinoutScreen(
     val filteredPins = remember(selectedCategory, searchQuery) {
         HardwarePinoutCatalog.filterPins(selectedCategory, searchQuery)
     }
-    val liveAccelPwm = HardwarePinoutCatalog.accelPwmByte(uiState.accelerator)
-    val liveAccelVoltage = HardwarePinoutCatalog.accelRcVoltageString(uiState.accelerator)
+    val liveApp1Voltage = HardwarePinoutCatalog.app1VoltageString(uiState.accelerator)
+    val liveApp2Voltage = HardwarePinoutCatalog.app2VoltageString(uiState.accelerator)
     val liveFrpVoltage = StimulableSensor.frpVoltageString(uiState.railPressure)
 
     Box(
@@ -126,8 +126,8 @@ fun HardwarePinoutScreen(
                 item {
                     ArduinoUnoHeaderCard(
                         acceleratorPercent = uiState.accelerator,
-                        accelPwmByte = liveAccelPwm,
-                        accelRcVoltage = liveAccelVoltage,
+                        app1Voltage = liveApp1Voltage,
+                        app2Voltage = liveApp2Voltage,
                         railBar = uiState.railPressure,
                         frpVoltage = liveFrpVoltage
                     )
@@ -266,8 +266,8 @@ fun HardwarePinoutScreen(
                         PinAssignmentCard(
                             assignment = assignment,
                             liveAccelPercent = uiState.accelerator,
-                            liveAccelPwm = liveAccelPwm,
-                            liveAccelVoltage = liveAccelVoltage,
+                            liveApp1Voltage = liveApp1Voltage,
+                            liveApp2Voltage = liveApp2Voltage,
                             liveRailBar = uiState.railPressure,
                             liveFrpVoltage = liveFrpVoltage
                         )
@@ -285,8 +285,8 @@ fun HardwarePinoutScreen(
 @Composable
 private fun ArduinoUnoHeaderCard(
     acceleratorPercent: Int,
-    accelPwmByte: Int,
-    accelRcVoltage: String,
+    app1Voltage: String,
+    app2Voltage: String,
     railBar: Int,
     frpVoltage: String
 ) {
@@ -324,7 +324,7 @@ private fun ArduinoUnoHeaderCard(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Crank D2 & Cam D3 (PORTD) • Accel D11 PWM • Sensors D5–D10",
+                    text = "Crank D2 & Cam D3 (PORTD) • APP1 D11 / APP2 D10 • Sensors D5–D9",
                     style = MaterialTheme.typography.labelSmall,
                     color = TextSecondary
                 )
@@ -337,7 +337,7 @@ private fun ArduinoUnoHeaderCard(
         ) {
             Column(
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(1.25f)
                     .clip(RoundedCornerShape(10.dp))
                     .background(RecessedWell)
                     .border(1.dp, GoldAccent.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
@@ -345,13 +345,13 @@ private fun ArduinoUnoHeaderCard(
                     .testTag("pinout_live_d11_preview")
             ) {
                 Text(
-                    text = "D11 ACCEL PEDAL (LIVE)",
+                    text = "ACCEL PEDAL ($acceleratorPercent% LIVE)",
                     style = MaterialTheme.typography.labelSmall,
                     color = GoldAccent,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "$acceleratorPercent% • PWM $accelPwmByte/255 • $accelRcVoltage",
+                    text = "APP1 D11: $app1Voltage • APP2 D10: $app2Voltage",
                     style = MaterialTheme.typography.labelMedium,
                     color = TealReadout,
                     fontWeight = FontWeight.Bold
@@ -360,14 +360,14 @@ private fun ArduinoUnoHeaderCard(
 
             Column(
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(0.95f)
                     .clip(RoundedCornerShape(10.dp))
                     .background(RecessedWell)
                     .border(1.dp, CyanGlow.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
                     .padding(horizontal = 10.dp, vertical = 8.dp)
             ) {
                 Text(
-                    text = "D5 RAIL PRESSURE (LIVE)",
+                    text = "D5 FRP (LIVE)",
                     style = MaterialTheme.typography.labelSmall,
                     color = CyanGlow,
                     fontWeight = FontWeight.Bold
@@ -403,14 +403,14 @@ private fun RcFilterAdvisoryCard() {
                 modifier = Modifier.size(18.dp)
             )
             Text(
-                text = "RC LOW-PASS 0–5V FILTER (D11, D5, D6, D10)",
+                text = "RC LOW-PASS FILTER (1kΩ + 10µF: D11, D10, D5, D6)",
                 style = MaterialTheme.typography.labelLarge,
                 color = GoldAccent,
                 fontWeight = FontWeight.Bold
             )
         }
         Text(
-            text = "PWM Pin (0–255) ──[ 10 kOhm ]──┬──▶ Analog 0–5V to ECU\n                              [ 10 uF ] ──▶ Common GND",
+            text = "PWM Pin ──[ 1 kOhm ]──┬──▶ Analog Voltage to ECU\n                      [ 10 uF ] ──▶ Common GND",
             style = MaterialTheme.typography.bodySmall.copy(
                 fontFamily = FontFamily.Monospace,
                 fontSize = 11.sp
@@ -418,7 +418,7 @@ private fun RcFilterAdvisoryCard() {
             color = TextWhite
         )
         Text(
-            text = "Converts Arduino 8-bit PWM duty (0–255) into a ripple-free 0.00V–5.00V analog sensor signal for Accelerator Pedal (D11), FRP (D5), ECT (D6), and MAP/MAF (D10).",
+            text = "Smooths Timer2/Timer0 PWM outputs into steady analog voltages for APP1 (D11: 0.75–4.20V), APP2 (D10: 0.38–2.10V), FRP (D5), and ECT (D6).",
             style = MaterialTheme.typography.labelSmall,
             color = TextSecondary
         )
@@ -429,8 +429,8 @@ private fun RcFilterAdvisoryCard() {
 private fun PinAssignmentCard(
     assignment: ArduinoPinAssignment,
     liveAccelPercent: Int,
-    liveAccelPwm: Int,
-    liveAccelVoltage: String,
+    liveApp1Voltage: String,
+    liveApp2Voltage: String,
     liveRailBar: Int,
     liveFrpVoltage: String
 ) {
@@ -527,9 +527,16 @@ private fun PinAssignmentCard(
 
         if (assignment.pin == "D11") {
             Text(
-                text = "Live Output: $liveAccelPercent% ACC -> PWM $liveAccelPwm / 255 -> ~$liveAccelVoltage DC (after RC filter)",
+                text = "Live APP1 (D11): $liveAccelPercent% -> ~$liveApp1Voltage (0.75V – 4.20V)",
                 style = MaterialTheme.typography.labelMedium,
                 color = GoldAccent,
+                fontWeight = FontWeight.Bold
+            )
+        } else if (assignment.pin == "D10") {
+            Text(
+                text = "Live APP2 (D10): $liveAccelPercent% -> ~$liveApp2Voltage (0.38V – 2.10V)",
+                style = MaterialTheme.typography.labelMedium,
+                color = CyanGlow,
                 fontWeight = FontWeight.Bold
             )
         } else if (assignment.pin == "D5") {

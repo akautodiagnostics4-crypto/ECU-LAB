@@ -16,11 +16,12 @@ enum class VehicleCategoryType(
     val subtitle: String,
     val isComingSoon: Boolean = false
 ) {
-    CAR("CAR", "Passenger Cars & SUVs", false),
-    LCV("LCV", "Light Commercial Vehicles", false),
-    HCV("TRUCK", "Trucks & Heavy Commercial", false),
-    BUS("BUS", "Passenger & Coach Buses", false),
-    GENERIC("GENERIC", "Trigger Wheels & Bench Test", false)
+    ALL("ALL", "All Vehicles, ECUs & Wheels", false),
+    LCV("LCV", "Light Commercial & Pickups", false),
+    CAR_SUV("CAR & SUV", "Passenger Cars, SUVs & MPVs", false),
+    HCV_TRUCK("HCV & TRUCK", "Heavy Commercial Trucks", false),
+    ECU_TRIGGER("ECU & TRIGGER", "Universal ECUs & Trigger Wheels", false),
+    METER_EPS("METER & EPS", "Cluster Gauges & EPS Rig", false)
 }
 
 enum class VehicleVisualType {
@@ -31,8 +32,9 @@ enum class VehicleVisualType {
     VAN,
     COMMERCIAL_TRUCK,
     SUV,
-    BUS,
-    TRIGGER_WHEEL
+    ECU_CHIP,
+    TRIGGER_WHEEL,
+    METER_CLUSTER
 }
 
 enum class StimulableSensor(
@@ -57,8 +59,8 @@ enum class StimulableSensor(
     ),
     ACCELERATOR(
         id = "accel",
-        title = "Acceleration Pedal",
-        shortLabel = "ACC",
+        title = "Accelerator Pedal",
+        shortLabel = "APP",
         unit = "%",
         minValue = 0,
         maxValue = 100,
@@ -84,26 +86,6 @@ enum class StimulableSensor(
         maxValue = 160,
         step = 2,
         defaultValue = 40
-    ),
-    BOOST_PRESSURE(
-        id = "map",
-        title = "Boost Pressure Sensor",
-        shortLabel = "MAP",
-        unit = "kPa",
-        minValue = 100,
-        maxValue = 300,
-        step = 5,
-        defaultValue = 130
-    ),
-    AIR_MASS(
-        id = "maf",
-        title = "Air Mass Sensor",
-        shortLabel = "MAF",
-        unit = "g/s",
-        minValue = 0,
-        maxValue = 500,
-        step = 5,
-        defaultValue = 35
     );
 
     companion object {
@@ -114,6 +96,24 @@ enum class StimulableSensor(
 
         fun frpVoltageString(railBar: Int): String {
             return String.format(Locale.US, "%.2fV", frpVoltage(railBar))
+        }
+
+        fun app1Voltage(percent: Int): Float {
+            val clamped = percent.coerceIn(ACCELERATOR.minValue, ACCELERATOR.maxValue)
+            return 0.75f + (clamped / 100f) * (4.20f - 0.75f)
+        }
+
+        fun app1VoltageString(percent: Int): String {
+            return String.format(Locale.US, "%.2fV", app1Voltage(percent))
+        }
+
+        fun app2Voltage(percent: Int): Float {
+            val clamped = percent.coerceIn(ACCELERATOR.minValue, ACCELERATOR.maxValue)
+            return 0.38f + (clamped / 100f) * (2.10f - 0.38f)
+        }
+
+        fun app2VoltageString(percent: Int): String {
+            return String.format(Locale.US, "%.2fV", app2Voltage(percent))
         }
     }
 }
@@ -148,148 +148,9 @@ data class VehicleModel(
 
 object VehicleCatalog {
 
-    val lcvBrands = listOf(
-        "TATA",
-        "MAHINDRA",
-        "ASHOK LEYLAND",
-        "FORCE",
-        "BHARATBENZ",
-        "GENERIC"
-    )
-
     val allVehicles: List<VehicleModel> = listOf(
-        // ==================== 1. MAHINDRA LCV & PICKUP ====================
-        VehicleModel(
-            id = "mahindra_bolero_pickup",
-            arduinoVehId = 10,
-            arduinoName = "BOLERO-PICKUP",
-            brand = "MAHINDRA",
-            modelName = "Bolero Pik-Up CRDe",
-            category = "LCV",
-            ecuSystem = "Bosch EDC17C55 / BOLERO-PICKUP",
-            visualType = VehicleVisualType.PICKUP,
-            crankPattern = "60-2 + 3-Window EDC17",
-            defaultRpm = 700,
-            defaultRail = 350,
-            defaultEct = 88,
-            defaultBoostMap = 115,
-            defaultMaf = 22
-        ),
-        VehicleModel(
-            id = "mahindra_bolero_camper",
-            arduinoVehId = 15,
-            arduinoName = "EDC-17C63",
-            brand = "MAHINDRA",
-            modelName = "Bolero Power+ / Camper",
-            category = "LCV",
-            ecuSystem = "Bosch EDC17C63",
-            visualType = VehicleVisualType.SUV,
-            crankPattern = "60-2 + 3-Window EDC17",
-            defaultRpm = 700,
-            defaultRail = 350,
-            defaultEct = 88,
-            defaultBoostMap = 115,
-            defaultMaf = 22
-        ),
-        VehicleModel(
-            id = "mahindra_genio_17c55",
-            arduinoVehId = 9,
-            arduinoName = "GENIO-17C55",
-            brand = "MAHINDRA",
-            modelName = "Genio CRDe",
-            category = "LCV",
-            ecuSystem = "Bosch EDC17C55",
-            visualType = VehicleVisualType.PICKUP,
-            crankPattern = "60-2 + 3-Window EDC17",
-            defaultRpm = 700,
-            defaultRail = 350,
-            defaultEct = 88,
-            defaultBoostMap = 118,
-            defaultMaf = 24
-        ),
-        VehicleModel(
-            id = "mahindra_supro",
-            arduinoVehId = 45,
-            arduinoName = "SUPRO 17C61",
-            brand = "MAHINDRA",
-            modelName = "Supro Profit Truck (BS4)",
-            category = "LCV",
-            ecuSystem = "Bosch EDC17C61",
-            visualType = VehicleVisualType.MINI_TRUCK,
-            crankPattern = "60-2 + 1-Gate EDC17",
-            defaultRpm = 700,
-            defaultRail = 350,
-            defaultEct = 85,
-            defaultBoostMap = 108,
-            defaultMaf = 16
-        ),
-        VehicleModel(
-            id = "mahindra_supro_bs6",
-            arduinoVehId = 49,
-            arduinoName = "SUPRO MD1 2CY",
-            brand = "MAHINDRA",
-            modelName = "Supro Profit Truck (BS6 2-Cyl)",
-            category = "LCV",
-            ecuSystem = "Bosch MD1CS018",
-            visualType = VehicleVisualType.MINI_TRUCK,
-            crankPattern = "60-2 + 2-Window MD1",
-            defaultRpm = 700,
-            defaultRail = 350,
-            defaultEct = 85,
-            defaultBoostMap = 110,
-            defaultMaf = 16
-        ),
-        VehicleModel(
-            id = "mahindra_jeeto_3cy",
-            arduinoVehId = 25,
-            arduinoName = "DCM2.5 3CY",
-            brand = "MAHINDRA",
-            modelName = "Jeeto / Maxitruck (BS4 3-Cyl)",
-            category = "LCV",
-            ecuSystem = "Delphi DCM2.5",
-            visualType = VehicleVisualType.MINI_TRUCK,
-            crankPattern = "60-2 + 2-Window Delphi",
-            defaultRpm = 700,
-            defaultRail = 350,
-            defaultEct = 85,
-            defaultBoostMap = 106,
-            defaultMaf = 14
-        ),
-        VehicleModel(
-            id = "mahindra_jeeto",
-            arduinoVehId = 48,
-            arduinoName = "JEETO MD1 1CY",
-            brand = "MAHINDRA",
-            modelName = "Jeeto Plus (BS6 1-Cyl)",
-            category = "LCV",
-            ecuSystem = "Bosch MD1CS018",
-            visualType = VehicleVisualType.MINI_TRUCK,
-            crankPattern = "60-2 + 2-Window MD1",
-            defaultRpm = 700,
-            defaultRail = 350,
-            defaultEct = 85,
-            defaultBoostMap = 104,
-            defaultMaf = 12
-        ),
-        VehicleModel(
-            id = "mahindra_maxximo",
-            arduinoVehId = 7,
-            arduinoName = "MAXXIMO-2CY",
-            brand = "MAHINDRA",
-            modelName = "Maxximo Plus (2-Cyl)",
-            category = "LCV",
-            ecuSystem = "60-2 Crank Only",
-            visualType = VehicleVisualType.MINI_TRUCK,
-            crankPattern = "60-2 Crank Only",
-            defaultRpm = 700,
-            defaultRail = 350,
-            defaultEct = 86,
-            defaultBoostMap = 108,
-            defaultMaf = 16,
-            defaultCamSync = false
-        ),
-
-        // ==================== 2. TATA LCV & LIGHT TRUCK ====================
+        // ==================== 1. LCV ====================
+        // TATA LCV
         VehicleModel(
             id = "tata_ace_gold",
             arduinoVehId = 1,
@@ -297,7 +158,8 @@ object VehicleCatalog {
             brand = "TATA",
             modelName = "Ace Gold (1-Cyl)",
             category = "LCV",
-            ecuSystem = "Delphi DCM2.5 (Crank Only)",
+            ecuSystem = "Delphi DCM2.5 (60-2 Crank Only)",
+            displayCategoryLabel = "LCV",
             visualType = VehicleVisualType.MINI_TRUCK,
             crankPattern = "60-2 Crank Only",
             defaultRpm = 700,
@@ -314,9 +176,10 @@ object VehicleCatalog {
             brand = "TATA",
             modelName = "Intra V30 / V50",
             category = "LCV",
-            ecuSystem = "Delphi DCM7.1AP BS6",
+            ecuSystem = "Delphi DCM7.1AP BS6 (60-2 + 4-Cam)",
+            displayCategoryLabel = "LCV",
             visualType = VehicleVisualType.MINI_TRUCK,
-            crankPattern = "60-2 + 4-Pulse Cam",
+            crankPattern = "60-2 + 4-Cam",
             defaultRpm = 700,
             defaultRail = 350,
             defaultEct = 86,
@@ -328,11 +191,12 @@ object VehicleCatalog {
             arduinoVehId = 39,
             arduinoName = "DELPHI 7.1AP",
             brand = "TATA",
-            modelName = "Yodha Pickup",
+            modelName = "Yodha Pickup (7.1AP)",
             category = "LCV",
-            ecuSystem = "Delphi DCM7.1AP BS6",
+            ecuSystem = "Delphi DCM7.1AP BS6 (60-2 + 4-Cam)",
+            displayCategoryLabel = "LCV",
             visualType = VehicleVisualType.PICKUP,
-            crankPattern = "60-2 + 4-Pulse Cam",
+            crankPattern = "60-2 + 4-Cam",
             defaultRpm = 700,
             defaultRail = 350,
             defaultEct = 88,
@@ -346,67 +210,159 @@ object VehicleCatalog {
             brand = "TATA",
             modelName = "407 Gold SFC",
             category = "LCV",
-            ecuSystem = "Bosch MD1CS018 / 1212",
+            ecuSystem = "Bosch MD1CS018 / 1212 (60-2 + 3-Cam)",
+            displayCategoryLabel = "LCV",
             visualType = VehicleVisualType.COMMERCIAL_TRUCK,
-            crankPattern = "60-2 + 3-Window MD1",
+            crankPattern = "60-2 + 3-Cam",
             defaultRpm = 700,
             defaultRail = 350,
             defaultEct = 88,
             defaultBoostMap = 122,
             defaultMaf = 28
         ),
+
+        // MAHINDRA LCV
         VehicleModel(
-            id = "tata_709_ultra",
-            arduinoVehId = 38,
-            arduinoName = "TRUCK BS6",
-            brand = "TATA",
-            modelName = "709g / Ultra T.7",
+            id = "mahindra_bolero_pickup",
+            arduinoVehId = 10,
+            arduinoName = "BOLERO-PICKUP",
+            brand = "MAHINDRA",
+            modelName = "Bolero Pik-Up CRDe",
             category = "LCV",
-            ecuSystem = "Truck BS6 Profile",
-            visualType = VehicleVisualType.COMMERCIAL_TRUCK,
-            crankPattern = "60-2 + 3-Window BS6",
+            ecuSystem = "Bosch EDC17C55 (60-2 + 3-Cam)",
+            displayCategoryLabel = "LCV",
+            visualType = VehicleVisualType.PICKUP,
+            crankPattern = "60-2 + 3-Cam",
             defaultRpm = 700,
             defaultRail = 350,
             defaultEct = 88,
-            defaultBoostMap = 130,
-            defaultMaf = 32
+            defaultBoostMap = 115,
+            defaultMaf = 22
+        ),
+        VehicleModel(
+            id = "mahindra_genio_17c55",
+            arduinoVehId = 9,
+            arduinoName = "GENIO-17C55",
+            brand = "MAHINDRA",
+            modelName = "Genio CRDe",
+            category = "LCV",
+            ecuSystem = "Bosch EDC17C55 (60-2 + 3-Cam)",
+            displayCategoryLabel = "LCV",
+            visualType = VehicleVisualType.PICKUP,
+            crankPattern = "60-2 + 3-Cam",
+            defaultRpm = 700,
+            defaultRail = 350,
+            defaultEct = 88,
+            defaultBoostMap = 118,
+            defaultMaf = 24
+        ),
+        VehicleModel(
+            id = "mahindra_supro",
+            arduinoVehId = 45,
+            arduinoName = "SUPRO 17C61",
+            brand = "MAHINDRA",
+            modelName = "Supro Profit Truck (BS4)",
+            category = "LCV",
+            ecuSystem = "Bosch EDC17C61 (60-2 + 1-Cam)",
+            displayCategoryLabel = "LCV",
+            visualType = VehicleVisualType.MINI_TRUCK,
+            crankPattern = "60-2 + 1-Cam",
+            defaultRpm = 700,
+            defaultRail = 350,
+            defaultEct = 85,
+            defaultBoostMap = 108,
+            defaultMaf = 16
+        ),
+        VehicleModel(
+            id = "mahindra_supro_bs6",
+            arduinoVehId = 49,
+            arduinoName = "SUPRO MD1 2CY",
+            brand = "MAHINDRA",
+            modelName = "Supro Profit Truck (BS6 2-Cyl)",
+            category = "LCV",
+            ecuSystem = "Bosch MD1CS018 (60-2 + 2-Cam)",
+            displayCategoryLabel = "LCV",
+            visualType = VehicleVisualType.MINI_TRUCK,
+            crankPattern = "60-2 + 2-Cam",
+            defaultRpm = 700,
+            defaultRail = 350,
+            defaultEct = 85,
+            defaultBoostMap = 110,
+            defaultMaf = 16
+        ),
+        VehicleModel(
+            id = "mahindra_jeeto_3cy",
+            arduinoVehId = 25,
+            arduinoName = "DCM2.5 3CY",
+            brand = "MAHINDRA",
+            modelName = "Jeeto / Maxitruck (3-Cyl)",
+            category = "LCV",
+            ecuSystem = "Delphi DCM2.5 (60-2 + 2-Cam)",
+            displayCategoryLabel = "LCV",
+            visualType = VehicleVisualType.MINI_TRUCK,
+            crankPattern = "60-2 + 2-Cam",
+            defaultRpm = 700,
+            defaultRail = 350,
+            defaultEct = 85,
+            defaultBoostMap = 106,
+            defaultMaf = 14
+        ),
+        VehicleModel(
+            id = "mahindra_jeeto",
+            arduinoVehId = 48,
+            arduinoName = "JEETO MD1 1CY",
+            brand = "MAHINDRA",
+            modelName = "Jeeto Plus (BS6 1-Cyl)",
+            category = "LCV",
+            ecuSystem = "Bosch MD1CS018 (60-2 + 2-Cam)",
+            displayCategoryLabel = "LCV",
+            visualType = VehicleVisualType.MINI_TRUCK,
+            crankPattern = "60-2 + 2-Cam",
+            defaultRpm = 700,
+            defaultRail = 350,
+            defaultEct = 85,
+            defaultBoostMap = 104,
+            defaultMaf = 12
+        ),
+        VehicleModel(
+            id = "mahindra_maxximo",
+            arduinoVehId = 7,
+            arduinoName = "MAXXIMO-2CY",
+            brand = "MAHINDRA",
+            modelName = "Maxximo Plus (2-Cyl)",
+            category = "LCV",
+            ecuSystem = "60-2 Crank Only",
+            displayCategoryLabel = "LCV",
+            visualType = VehicleVisualType.MINI_TRUCK,
+            crankPattern = "60-2 Crank Only",
+            defaultRpm = 700,
+            defaultRail = 350,
+            defaultEct = 86,
+            defaultBoostMap = 108,
+            defaultMaf = 16,
+            defaultCamSync = false
         ),
 
-        // ==================== 3. ASHOK LEYLAND ====================
+        // ASHOK LEYLAND LCV
         VehicleModel(
             id = "ashok_leyland_dost",
             arduinoVehId = 35,
             arduinoName = "ASHOK LEYLAND",
             brand = "ASHOK LEYLAND",
-            modelName = "Dost / Dost+ / Bada Dost",
+            modelName = "Dost / Bada Dost / Partner",
             category = "LCV",
-            ecuSystem = "Delphi DCM2.5 / BS6",
+            ecuSystem = "Delphi DCM2.5 / BS6 (60-2 + 1-Cam)",
+            displayCategoryLabel = "LCV",
             visualType = VehicleVisualType.MINI_TRUCK,
-            crankPattern = "60-2 + 1-Pulse Cam",
+            crankPattern = "60-2 + 1-Cam",
             defaultRpm = 700,
             defaultRail = 350,
             defaultEct = 88,
             defaultBoostMap = 114,
             defaultMaf = 22
         ),
-        VehicleModel(
-            id = "ashok_leyland_partner",
-            arduinoVehId = 35,
-            arduinoName = "ASHOK LEYLAND",
-            brand = "ASHOK LEYLAND",
-            modelName = "Partner 4-Tyre / 6-Tyre",
-            category = "LCV",
-            ecuSystem = "Hino / Leyland 60-2",
-            visualType = VehicleVisualType.COMMERCIAL_TRUCK,
-            crankPattern = "60-2 + 1-Pulse Cam",
-            defaultRpm = 700,
-            defaultRail = 350,
-            defaultEct = 88,
-            defaultBoostMap = 128,
-            defaultMaf = 32
-        ),
 
-        // ==================== 4. FORCE MOTORS ====================
+        // FORCE LCV
         VehicleModel(
             id = "force_traveller",
             arduinoVehId = 37,
@@ -414,9 +370,10 @@ object VehicleCatalog {
             brand = "FORCE",
             modelName = "Traveller / Urbania / Trax",
             category = "LCV",
-            ecuSystem = "Bosch EDC16 / EDC17",
+            ecuSystem = "Bosch EDC16/17 (60-2 + 3-Cam)",
+            displayCategoryLabel = "LCV",
             visualType = VehicleVisualType.VAN,
-            crankPattern = "60-2 + 3-Window Bosch",
+            crankPattern = "60-2 + 3-Cam",
             defaultRpm = 700,
             defaultRail = 350,
             defaultEct = 88,
@@ -424,36 +381,123 @@ object VehicleCatalog {
             defaultMaf = 28
         ),
 
-        // ==================== 5. BHARATBENZ ====================
+        // ==================== 2. CAR & SUV ====================
+        // MAHINDRA CAR & SUV
         VehicleModel(
-            id = "bharatbenz_lcv_md6",
-            arduinoVehId = 38,
-            arduinoName = "TRUCK BS6",
-            brand = "BHARATBENZ",
-            modelName = "BharatBenz LCV / MD6",
-            category = "LCV",
-            ecuSystem = "Truck BS6",
-            displayCategoryLabel = "Commercial",
-            visualType = VehicleVisualType.COMMERCIAL_TRUCK,
-            crankPattern = "60-2 + 3-Window BS6",
+            id = "mahindra_old_scorpio_thar",
+            arduinoVehId = 52,
+            arduinoName = "SRPO THR CRDE",
+            brand = "MAHINDRA",
+            modelName = "Old Scorpio / Old Thar CRDe (SRPO THR CRDE)",
+            category = "CAR & SUV",
+            ecuSystem = "Bosch EDC16/CRDe (60-2 + Half-Cycle Cam)",
+            displayCategoryLabel = "SUV",
+            visualType = VehicleVisualType.SUV,
+            crankPattern = "60-2 + Half-Cycle Cam",
+            defaultRpm = 750,
+            defaultRail = 350,
+            defaultEct = 88,
+            defaultBoostMap = 118,
+            defaultMaf = 24
+        ),
+        VehicleModel(
+            id = "mahindra_scorpio_mhawk",
+            arduinoVehId = 11,
+            arduinoName = "SCORPIO-MAHAWK",
+            brand = "MAHINDRA",
+            modelName = "Scorpio mHawk",
+            category = "CAR & SUV",
+            ecuSystem = "Bosch EDC17C55 (60-2 + 3-Cam)",
+            displayCategoryLabel = "SUV",
+            visualType = VehicleVisualType.SUV,
+            crankPattern = "60-2 + 3-Cam",
+            defaultRpm = 750,
+            defaultRail = 350,
+            defaultEct = 88,
+            defaultBoostMap = 124,
+            defaultMaf = 26
+        ),
+        VehicleModel(
+            id = "mahindra_scorpio_edc16c39",
+            arduinoVehId = 22,
+            arduinoName = "SCORPIO EDC16C39",
+            brand = "MAHINDRA",
+            modelName = "Scorpio EDC16C39",
+            category = "CAR & SUV",
+            ecuSystem = "Bosch EDC16C39 (60-2 + 3-Cam)",
+            displayCategoryLabel = "SUV",
+            visualType = VehicleVisualType.SUV,
+            crankPattern = "60-2 + 3-Cam",
+            defaultRpm = 750,
+            defaultRail = 350,
+            defaultEct = 88,
+            defaultBoostMap = 122,
+            defaultMaf = 24
+        ),
+        VehicleModel(
+            id = "mahindra_bolero_camper",
+            arduinoVehId = 15,
+            arduinoName = "EDC-17C63",
+            brand = "MAHINDRA",
+            modelName = "Bolero Power+ (EDC17C63)",
+            category = "CAR & SUV",
+            ecuSystem = "Bosch EDC17C63 (60-2 + 3-Cam)",
+            displayCategoryLabel = "SUV",
+            visualType = VehicleVisualType.SUV,
+            crankPattern = "60-2 + 3-Cam",
             defaultRpm = 700,
             defaultRail = 350,
             defaultEct = 88,
-            defaultBoostMap = 136,
-            defaultMaf = 38
+            defaultBoostMap = 116,
+            defaultMaf = 22
+        ),
+        VehicleModel(
+            id = "mahindra_xuv_bs6_md1",
+            arduinoVehId = 23,
+            arduinoName = "MD1-4CY",
+            brand = "MAHINDRA",
+            modelName = "Bolero / XUV BS6 (MD1 4-Cyl)",
+            category = "CAR & SUV",
+            ecuSystem = "Bosch MD1CS018 (60-2 + 3-Cam)",
+            displayCategoryLabel = "SUV",
+            visualType = VehicleVisualType.SUV,
+            crankPattern = "60-2 + 3-Cam",
+            defaultRpm = 750,
+            defaultRail = 400,
+            defaultEct = 88,
+            defaultBoostMap = 125,
+            defaultMaf = 26
+        ),
+        VehicleModel(
+            id = "mahindra_kuv100_pc",
+            arduinoVehId = 28,
+            arduinoName = "KUV100 P&C",
+            brand = "MAHINDRA",
+            modelName = "KUV100 P&C",
+            category = "CAR & SUV",
+            ecuSystem = "60-2 + 1+2 Cam",
+            displayCategoryLabel = "Car",
+            visualType = VehicleVisualType.CAR_HATCH,
+            crankPattern = "60-2 + 1+2 Cam",
+            defaultRpm = 800,
+            defaultRail = 0,
+            defaultEct = 86,
+            defaultBoostMap = 104,
+            defaultMaf = 14
         ),
 
-        // ==================== CAR (MARUTI, HYUNDAI, RENAULT, TOYOTA, FORD, TATA, MAHINDRA) ====================
+        // MARUTI SUZUKI
         VehicleModel(
             id = "maruti_eeco",
             arduinoVehId = 0,
             arduinoName = "EECO B4 B5",
             brand = "MARUTI SUZUKI",
-            modelName = "Eeco B4 B5",
-            category = "CAR",
-            ecuSystem = "Denso / Suzuki MPFI B4 B5",
+            modelName = "Eeco BS4 / BS6",
+            category = "CAR & SUV",
+            ecuSystem = "60-2 + 2-Cam",
+            displayCategoryLabel = "Van",
             visualType = VehicleVisualType.VAN,
-            crankPattern = "Eeco Crank+Cam",
+            crankPattern = "60-2 + 2-Cam",
             defaultRpm = 800,
             defaultRail = 0,
             defaultEct = 85,
@@ -466,10 +510,11 @@ object VehicleCatalog {
             arduinoName = "ALTO-3CY",
             brand = "MARUTI SUZUKI",
             modelName = "Alto 3-Cyl",
-            category = "CAR",
-            ecuSystem = "Bosch / Denso 3-Cyl K10",
+            category = "CAR & SUV",
+            ecuSystem = "36-2 + 1-Cam",
+            displayCategoryLabel = "Car",
             visualType = VehicleVisualType.CAR_HATCH,
-            crankPattern = "Alto 3-Cyl",
+            crankPattern = "36-2 + 1-Cam",
             defaultRpm = 850,
             defaultRail = 0,
             defaultEct = 85,
@@ -482,10 +527,28 @@ object VehicleCatalog {
             arduinoName = "WAGONR-4CY",
             brand = "MARUTI SUZUKI",
             modelName = "WagonR 4-Cyl",
-            category = "CAR",
-            ecuSystem = "Bosch / Denso 4-Cyl K10/K12",
+            category = "CAR & SUV",
+            ecuSystem = "60-2 + 2-Cam",
+            displayCategoryLabel = "Car",
             visualType = VehicleVisualType.CAR_HATCH,
-            crankPattern = "WagonR 4-Cyl",
+            crankPattern = "60-2 + 2-Cam",
+            defaultRpm = 800,
+            defaultRail = 0,
+            defaultEct = 85,
+            defaultBoostMap = 100,
+            defaultMaf = 12
+        ),
+        VehicleModel(
+            id = "maruti_wagonr_pc",
+            arduinoVehId = 27,
+            arduinoName = "WAGONR P&C",
+            brand = "MARUTI SUZUKI",
+            modelName = "WagonR P&C",
+            category = "CAR & SUV",
+            ecuSystem = "60-2 + 2-Cam",
+            displayCategoryLabel = "Car",
+            visualType = VehicleVisualType.CAR_HATCH,
+            crankPattern = "60-2 + 2-Cam",
             defaultRpm = 800,
             defaultRail = 0,
             defaultEct = 85,
@@ -498,10 +561,11 @@ object VehicleCatalog {
             arduinoName = "SWIFT-4CY",
             brand = "MARUTI SUZUKI",
             modelName = "Swift 4-Cyl",
-            category = "CAR",
-            ecuSystem = "Magneti Marelli MJD / K12M",
+            category = "CAR & SUV",
+            ecuSystem = "Bosch EDC16/17 (60-2 + 3-Cam)",
+            displayCategoryLabel = "Car",
             visualType = VehicleVisualType.CAR_HATCH,
-            crankPattern = "Swift 4-Cyl",
+            crankPattern = "60-2 + 3-Cam",
             defaultRpm = 800,
             defaultRail = 350,
             defaultEct = 88,
@@ -509,19 +573,92 @@ object VehicleCatalog {
             defaultMaf = 16
         ),
         VehicleModel(
+            id = "maruti_omni_5",
+            arduinoVehId = 8,
+            arduinoName = "OMNI VAN 5",
+            brand = "MARUTI SUZUKI",
+            modelName = "Omni Van 5",
+            category = "CAR & SUV",
+            ecuSystem = "36-2 + 1-Cam",
+            displayCategoryLabel = "Van",
+            visualType = VehicleVisualType.VAN,
+            crankPattern = "36-2 + 1-Cam",
+            defaultRpm = 850,
+            defaultRail = 0,
+            defaultEct = 85,
+            defaultBoostMap = 100,
+            defaultMaf = 10
+        ),
+
+        // TATA SUV
+        VehicleModel(
+            id = "tata_aria_safari_dicor",
+            arduinoVehId = 6,
+            arduinoName = "TATAARIS",
+            brand = "TATA",
+            modelName = "Aria / Safari Dicor",
+            category = "CAR & SUV",
+            ecuSystem = "Bosch 60-2 + 3-Cam",
+            displayCategoryLabel = "SUV",
+            visualType = VehicleVisualType.SUV,
+            crankPattern = "60-2 + 3-Cam",
+            defaultRpm = 750,
+            defaultRail = 350,
+            defaultEct = 88,
+            defaultBoostMap = 120,
+            defaultMaf = 24
+        ),
+
+        // HYUNDAI
+        VehicleModel(
             id = "hyundai_i20_petrol",
             arduinoVehId = 5,
             arduinoName = "I20-PETROL",
             brand = "HYUNDAI",
             modelName = "i20 Petrol",
-            category = "CAR",
-            ecuSystem = "Kefico MEG17.9.12 Kappa",
+            category = "CAR & SUV",
+            ecuSystem = "60-2 + Half-Cycle Cam",
+            displayCategoryLabel = "Car",
             visualType = VehicleVisualType.CAR_HATCH,
-            crankPattern = "i20 Petrol 60-2",
+            crankPattern = "60-2 + Half-Cycle Cam",
             defaultRpm = 750,
             defaultRail = 0,
             defaultEct = 88,
             defaultBoostMap = 100,
+            defaultMaf = 14
+        ),
+        VehicleModel(
+            id = "hyundai_i20_delphi_3_7",
+            arduinoVehId = 33,
+            arduinoName = "I20-DELPHI-3.7",
+            brand = "HYUNDAI",
+            modelName = "i20 CRDi (Delphi DCM3.7)",
+            category = "CAR & SUV",
+            ecuSystem = "Delphi DCM3.7 (60-2 + 2-Cam)",
+            displayCategoryLabel = "Car",
+            visualType = VehicleVisualType.CAR_HATCH,
+            crankPattern = "60-2 + 2-Cam",
+            defaultRpm = 750,
+            defaultRail = 350,
+            defaultEct = 88,
+            defaultBoostMap = 112,
+            defaultMaf = 16
+        ),
+        VehicleModel(
+            id = "hyundai_i20_p3_crank",
+            arduinoVehId = 43,
+            arduinoName = "I20 P 3 CRANK",
+            brand = "HYUNDAI",
+            modelName = "i20 P 3 Crank",
+            category = "CAR & SUV",
+            ecuSystem = "60-2 + Multi-Tooth Cam",
+            displayCategoryLabel = "Car",
+            visualType = VehicleVisualType.CAR_HATCH,
+            crankPattern = "60-2 + Multi-Tooth Cam",
+            defaultRpm = 750,
+            defaultRail = 0,
+            defaultEct = 88,
+            defaultBoostMap = 102,
             defaultMaf = 14
         ),
         VehicleModel(
@@ -530,10 +667,11 @@ object VehicleCatalog {
             arduinoName = "VERNA-FLUIDIC",
             brand = "HYUNDAI",
             modelName = "Verna Fluidic",
-            category = "CAR",
-            ecuSystem = "Bosch EDC17C08 1.6 CRDi",
+            category = "CAR & SUV",
+            ecuSystem = "Bosch EDC17 (60-2 + 3-Cam)",
+            displayCategoryLabel = "Car",
             visualType = VehicleVisualType.CAR_SEDAN,
-            crankPattern = "60-2 Verna CRDi",
+            crankPattern = "60-2 + 3-Cam",
             defaultRpm = 750,
             defaultRail = 350,
             defaultEct = 88,
@@ -541,31 +679,69 @@ object VehicleCatalog {
             defaultMaf = 18
         ),
         VehicleModel(
-            id = "hyundai_i20_delphi_3_7",
-            arduinoVehId = 33,
-            arduinoName = "I20-DELPHI-3.7",
+            id = "hyundai_verna_840",
+            arduinoVehId = 26,
+            arduinoName = "VERNA 840",
             brand = "HYUNDAI",
-            modelName = "i20 Delphi 3.7",
-            category = "CAR",
-            ecuSystem = "Delphi DCM3.7 CRDi",
-            visualType = VehicleVisualType.CAR_HATCH,
-            crankPattern = "Delphi DCM3.7",
+            modelName = "Verna 840",
+            category = "CAR & SUV",
+            ecuSystem = "Bosch 60-2 + 3-Cam",
+            displayCategoryLabel = "Car",
+            visualType = VehicleVisualType.CAR_SEDAN,
+            crankPattern = "60-2 + 3-Cam",
             defaultRpm = 750,
             defaultRail = 350,
             defaultEct = 88,
-            defaultBoostMap = 112,
-            defaultMaf = 16
+            defaultBoostMap = 115,
+            defaultMaf = 18
         ),
+        VehicleModel(
+            id = "hyundai_verna_410",
+            arduinoVehId = 51,
+            arduinoName = "VERNA 410",
+            brand = "HYUNDAI",
+            modelName = "Verna 410",
+            category = "CAR & SUV",
+            ecuSystem = "36-2 + 3-Pulse Cam",
+            displayCategoryLabel = "Car",
+            visualType = VehicleVisualType.CAR_SEDAN,
+            crankPattern = "36-2 + 3-Pulse Cam",
+            defaultRpm = 750,
+            defaultRail = 350,
+            defaultEct = 88,
+            defaultBoostMap = 115,
+            defaultMaf = 18
+        ),
+        VehicleModel(
+            id = "hyundai_santro_kefico",
+            arduinoVehId = 36,
+            arduinoName = "SANTRO KEFICO",
+            brand = "HYUNDAI",
+            modelName = "Santro Kefico",
+            category = "CAR & SUV",
+            ecuSystem = "Kefico 60-2 + 2-Cam",
+            displayCategoryLabel = "Car",
+            visualType = VehicleVisualType.CAR_HATCH,
+            crankPattern = "60-2 + 2-Cam",
+            defaultRpm = 800,
+            defaultRail = 0,
+            defaultEct = 86,
+            defaultBoostMap = 100,
+            defaultMaf = 12
+        ),
+
+        // RENAULT & NISSAN
         VehicleModel(
             id = "renault_kwid",
             arduinoVehId = 32,
             arduinoName = "KWID",
             brand = "RENAULT",
-            modelName = "Kwid",
-            category = "CAR",
-            ecuSystem = "Valeo V50 / EMS3125",
+            modelName = "Renault Kwid",
+            category = "CAR & SUV",
+            ecuSystem = "36-1 + 2-Cam",
+            displayCategoryLabel = "Car",
             visualType = VehicleVisualType.CAR_HATCH,
-            crankPattern = "Renault Kwid",
+            crankPattern = "36-1 + 2-Cam",
             defaultRpm = 800,
             defaultRail = 0,
             defaultEct = 85,
@@ -577,11 +753,12 @@ object VehicleCatalog {
             arduinoVehId = 47,
             arduinoName = "DUSTER-110",
             brand = "RENAULT",
-            modelName = "Duster 110",
-            category = "CAR",
-            ecuSystem = "Continental SID306 / SID310 1.5 dCi",
+            modelName = "Duster 110PS",
+            category = "CAR & SUV",
+            ecuSystem = "Continental SID305/306 (60-2 + 1-Cam)",
+            displayCategoryLabel = "SUV",
             visualType = VehicleVisualType.SUV,
-            crankPattern = "Duster 110 dCi",
+            crankPattern = "60-2 + 1-Cam",
             defaultRpm = 750,
             defaultRail = 350,
             defaultEct = 88,
@@ -589,15 +766,52 @@ object VehicleCatalog {
             defaultMaf = 20
         ),
         VehicleModel(
+            id = "nissan_sunny_petrol",
+            arduinoVehId = 31,
+            arduinoName = "NISSAN SUNNY",
+            brand = "NISSAN",
+            modelName = "Nissan Sunny Petrol",
+            category = "CAR & SUV",
+            ecuSystem = "36-2 + 2-Cam",
+            displayCategoryLabel = "Car",
+            visualType = VehicleVisualType.CAR_SEDAN,
+            crankPattern = "36-2 + 2-Cam",
+            defaultRpm = 750,
+            defaultRail = 0,
+            defaultEct = 86,
+            defaultBoostMap = 100,
+            defaultMaf = 12
+        ),
+        VehicleModel(
+            id = "nissan_diesel_k9k",
+            arduinoVehId = 40,
+            arduinoName = "NISSAN K9K",
+            brand = "NISSAN",
+            modelName = "Nissan Diesel (K9K)",
+            category = "CAR & SUV",
+            ecuSystem = "60-2 + 1-Cam",
+            displayCategoryLabel = "Car",
+            visualType = VehicleVisualType.CAR_SEDAN,
+            crankPattern = "60-2 + 1-Cam",
+            defaultRpm = 750,
+            defaultRail = 350,
+            defaultEct = 88,
+            defaultBoostMap = 116,
+            defaultMaf = 18
+        ),
+
+        // TOYOTA, FORD & SKODA
+        VehicleModel(
             id = "toyota_innova",
             arduinoVehId = 42,
             arduinoName = "INNOVA",
             brand = "TOYOTA",
-            modelName = "Innova",
-            category = "CAR",
-            ecuSystem = "Denso 2KD-FTV / 1GD-FTV",
-            visualType = VehicleVisualType.SUV,
-            crankPattern = "Toyota Innova 36-2",
+            modelName = "Toyota Innova",
+            category = "CAR & SUV",
+            ecuSystem = "D-4D (36-2 + 3-Tooth Cam)",
+            displayCategoryLabel = "MPV",
+            visualType = VehicleVisualType.VAN,
+            crankPattern = "36-2 + 3-Tooth Cam",
             defaultRpm = 700,
             defaultRail = 400,
             defaultEct = 88,
@@ -609,11 +823,12 @@ object VehicleCatalog {
             arduinoVehId = 50,
             arduinoName = "ETIOS",
             brand = "TOYOTA",
-            modelName = "Etios",
-            category = "CAR",
-            ecuSystem = "Bosch EDC17C47 1ND-TV",
+            modelName = "Toyota Etios",
+            category = "CAR & SUV",
+            ecuSystem = "D-4D (36-2 + 3-Tooth Cam)",
+            displayCategoryLabel = "Car",
             visualType = VehicleVisualType.CAR_SEDAN,
-            crankPattern = "Toyota Etios",
+            crankPattern = "36-2 + 3-Tooth Cam",
             defaultRpm = 750,
             defaultRail = 350,
             defaultEct = 88,
@@ -626,10 +841,11 @@ object VehicleCatalog {
             arduinoName = "FORD-FIGO",
             brand = "FORD",
             modelName = "Ford Figo",
-            category = "CAR",
-            ecuSystem = "Bosch EDC17C10 / Delphi TDCi",
+            category = "CAR & SUV",
+            ecuSystem = "36-1 + 1-Tooth Cam",
+            displayCategoryLabel = "Car",
             visualType = VehicleVisualType.CAR_HATCH,
-            crankPattern = "Ford Figo 60-2",
+            crankPattern = "36-1 + 1-Tooth Cam",
             defaultRpm = 750,
             defaultRail = 350,
             defaultEct = 88,
@@ -637,65 +853,52 @@ object VehicleCatalog {
             defaultMaf = 16
         ),
         VehicleModel(
-            id = "tata_aria_safari_dicor",
-            arduinoVehId = 6,
-            arduinoName = "TATAARIS",
-            brand = "TATA",
-            modelName = "Aria / Safari Dicor",
-            category = "CAR",
-            ecuSystem = "Delphi DCM3.2 / Bosch 2.2 DiCOR",
-            visualType = VehicleVisualType.SUV,
-            crankPattern = "60-2 + 3-Window Bosch",
+            id = "skoda_laura",
+            arduinoVehId = 12,
+            arduinoName = "SKODA LAURA",
+            brand = "SKODA",
+            modelName = "Skoda Laura",
+            category = "CAR & SUV",
+            ecuSystem = "Bosch 60-2 + 3-Cam",
+            displayCategoryLabel = "Car",
+            visualType = VehicleVisualType.CAR_SEDAN,
+            crankPattern = "60-2 + 3-Cam",
             defaultRpm = 750,
             defaultRail = 350,
             defaultEct = 88,
-            defaultBoostMap = 120,
-            defaultMaf = 24
+            defaultBoostMap = 118,
+            defaultMaf = 20
         ),
         VehicleModel(
-            id = "mahindra_scorpio_mhawk",
-            arduinoVehId = 11,
-            arduinoName = "SCORPIO-MAHAWK",
-            brand = "MAHINDRA",
-            modelName = "Scorpio mHawk",
-            category = "CAR",
-            ecuSystem = "Bosch EDC17C55 / SCORPIO-MAHAWK",
-            visualType = VehicleVisualType.SUV,
-            crankPattern = "60-2 + 3-Window EDC17",
+            id = "skoda_edc16",
+            arduinoVehId = 34,
+            arduinoName = "SKODA EDC16",
+            brand = "SKODA",
+            modelName = "Skoda EDC16",
+            category = "CAR & SUV",
+            ecuSystem = "Bosch EDC16 (60-2 + 3-Cam)",
+            displayCategoryLabel = "Car",
+            visualType = VehicleVisualType.CAR_SEDAN,
+            crankPattern = "60-2 + 3-Cam",
             defaultRpm = 750,
             defaultRail = 350,
             defaultEct = 88,
-            defaultBoostMap = 124,
-            defaultMaf = 26
-        ),
-        VehicleModel(
-            id = "mahindra_xuv_bs6_md1",
-            arduinoVehId = 23,
-            arduinoName = "MD1-4CY",
-            brand = "MAHINDRA",
-            modelName = "Bolero / XUV BS6 MD1",
-            category = "CAR",
-            ecuSystem = "Bosch MD1CS018 4-Cyl",
-            visualType = VehicleVisualType.SUV,
-            crankPattern = "60-2 + 3-Window MD1",
-            defaultRpm = 750,
-            defaultRail = 400,
-            defaultEct = 88,
-            defaultBoostMap = 125,
-            defaultMaf = 26
+            defaultBoostMap = 118,
+            defaultMaf = 20
         ),
 
-        // ==================== TRUCK / HCV ====================
+        // ==================== 3. HCV & TRUCK ====================
         VehicleModel(
             id = "bharatbenz_bs6_truck",
             arduinoVehId = 38,
             arduinoName = "TRUCK BS6",
-            brand = "BHARATBENZ",
-            modelName = "BharatBenz BS6 Heavy",
-            category = "HCV",
-            ecuSystem = "Bosch TRUCK BS6 / MD1 Heavy",
+            brand = "BHARATBENZ / TATA",
+            modelName = "Truck BS6 (Tata 709g / Ultra / BharatBenz)",
+            category = "HCV & TRUCK",
+            ecuSystem = "60-2 High-Res + BS6 Cam",
+            displayCategoryLabel = "HCV",
             visualType = VehicleVisualType.COMMERCIAL_TRUCK,
-            crankPattern = "60-2 + 3-Window BS6",
+            crankPattern = "60-2 High-Res + BS6 Cam",
             defaultRpm = 650,
             defaultRail = 450,
             defaultEct = 88,
@@ -707,203 +910,61 @@ object VehicleCatalog {
             arduinoVehId = 44,
             arduinoName = "CUMMINS",
             brand = "CUMMINS",
-            modelName = "Cummins ISBe / BS6",
-            category = "HCV",
-            ecuSystem = "Cummins CM2220 / CM2350",
+            modelName = "Cummins ISBe / BS4-BS6",
+            category = "HCV & TRUCK",
+            ecuSystem = "60-2 High-Res + Cummins Cam",
+            displayCategoryLabel = "HCV",
             visualType = VehicleVisualType.COMMERCIAL_TRUCK,
-            crankPattern = "60-2 + 3-Window Cummins",
+            crankPattern = "60-2 High-Res + Cummins Cam",
             defaultRpm = 650,
             defaultRail = 450,
             defaultEct = 88,
             defaultBoostMap = 145,
             defaultMaf = 46
         ),
-        VehicleModel(
-            id = "tata_1212_md1",
-            arduinoVehId = 46,
-            arduinoName = "MD1 TATA 1212",
-            brand = "TATA",
-            modelName = "Tata 1212 / Heavy MD1",
-            category = "HCV",
-            ecuSystem = "Bosch MD1 TATA 1212",
-            visualType = VehicleVisualType.COMMERCIAL_TRUCK,
-            crankPattern = "60-2 + 3-Window MD1",
-            defaultRpm = 650,
-            defaultRail = 450,
-            defaultEct = 88,
-            defaultBoostMap = 138,
-            defaultMaf = 40
-        ),
-        VehicleModel(
-            id = "tata_prima_bs6",
-            arduinoVehId = 38,
-            arduinoName = "TRUCK BS6",
-            brand = "TATA",
-            modelName = "Tata Ultra / Signa BS6",
-            category = "HCV",
-            ecuSystem = "Bosch TRUCK BS6",
-            visualType = VehicleVisualType.COMMERCIAL_TRUCK,
-            crankPattern = "60-2 + 3-Window BS6",
-            defaultRpm = 650,
-            defaultRail = 450,
-            defaultEct = 88,
-            defaultBoostMap = 140,
-            defaultMaf = 42
-        ),
-        VehicleModel(
-            id = "ashok_leyland_ecomet_bs6",
-            arduinoVehId = 38,
-            arduinoName = "TRUCK BS6",
-            brand = "ASHOK LEYLAND",
-            modelName = "Ecomet / Boss BS6",
-            category = "HCV",
-            ecuSystem = "Bosch TRUCK BS6 / H6 i-Gen6",
-            visualType = VehicleVisualType.COMMERCIAL_TRUCK,
-            crankPattern = "60-2 + 3-Window BS6",
-            defaultRpm = 650,
-            defaultRail = 450,
-            defaultEct = 88,
-            defaultBoostMap = 140,
-            defaultMaf = 42
-        ),
-        VehicleModel(
-            id = "mahindra_blazo_bs6",
-            arduinoVehId = 38,
-            arduinoName = "TRUCK BS6",
-            brand = "MAHINDRA",
-            modelName = "Blazo X / Furio Heavy BS6",
-            category = "HCV",
-            ecuSystem = "Bosch TRUCK BS6 / mPower",
-            visualType = VehicleVisualType.COMMERCIAL_TRUCK,
-            crankPattern = "60-2 + 3-Window BS6",
-            defaultRpm = 650,
-            defaultRail = 450,
-            defaultEct = 88,
-            defaultBoostMap = 142,
-            defaultMaf = 44
-        ),
 
-        // ==================== BUS ====================
+        // ==================== 4. ECU & TRIGGER ====================
         VehicleModel(
-            id = "tata_starbus_bs6",
-            arduinoVehId = 38,
-            arduinoName = "TRUCK BS6",
-            brand = "TATA",
-            modelName = "Starbus / MarcoPolo BS6",
-            category = "BUS",
-            ecuSystem = "Bosch TRUCK BS6 Transit",
-            visualType = VehicleVisualType.BUS,
-            crankPattern = "60-2 + 3-Window BS6",
-            defaultRpm = 650,
-            defaultRail = 400,
-            defaultEct = 86,
-            defaultBoostMap = 134,
-            defaultMaf = 38
-        ),
-        VehicleModel(
-            id = "ashok_leyland_viking_bs6",
-            arduinoVehId = 38,
-            arduinoName = "TRUCK BS6",
-            brand = "ASHOK LEYLAND",
-            modelName = "Viking / Lynx BS6 Coach",
-            category = "BUS",
-            ecuSystem = "Bosch TRUCK BS6 / i-Gen6",
-            visualType = VehicleVisualType.BUS,
-            crankPattern = "60-2 + 3-Window BS6",
-            defaultRpm = 650,
-            defaultRail = 400,
-            defaultEct = 86,
-            defaultBoostMap = 134,
-            defaultMaf = 38
-        ),
-        VehicleModel(
-            id = "bharatbenz_coach_bs6",
-            arduinoVehId = 38,
-            arduinoName = "TRUCK BS6",
-            brand = "BHARATBENZ",
-            modelName = "Staff / Intercity Coach BS6",
-            category = "BUS",
-            ecuSystem = "Bosch TRUCK BS6 Coach",
-            visualType = VehicleVisualType.BUS,
-            crankPattern = "60-2 + 3-Window BS6",
-            defaultRpm = 650,
-            defaultRail = 400,
-            defaultEct = 86,
-            defaultBoostMap = 136,
-            defaultMaf = 40
-        ),
-        VehicleModel(
-            id = "force_traveller_bus",
-            arduinoVehId = 37,
-            arduinoName = "FORCE TRAVLER",
-            brand = "FORCE",
-            modelName = "Traveller / Urbania School Bus",
-            category = "BUS",
-            ecuSystem = "Bosch EDC17 FM 2.6 CR",
-            visualType = VehicleVisualType.BUS,
-            crankPattern = "60-2 + 3-Window Bosch",
+            id = "delphi_universal_crde",
+            arduinoVehId = 14,
+            arduinoName = "DELPHI CRDE",
+            brand = "DELPHI",
+            modelName = "Delphi Universal CRDe",
+            category = "ECU & TRIGGER",
+            ecuSystem = "60-2 + 2-Window Cam",
+            displayCategoryLabel = "ECU",
+            visualType = VehicleVisualType.ECU_CHIP,
+            crankPattern = "60-2 + 2-Window Cam",
             defaultRpm = 700,
             defaultRail = 350,
-            defaultEct = 86,
-            defaultBoostMap = 122,
-            defaultMaf = 28
+            defaultEct = 85
         ),
         VehicleModel(
-            id = "cummins_transit_bus",
-            arduinoVehId = 44,
-            arduinoName = "CUMMINS",
-            brand = "CUMMINS",
-            modelName = "Cummins ISBe Coach Bus",
-            category = "BUS",
-            ecuSystem = "Cummins CM2220 / CM2350",
-            visualType = VehicleVisualType.BUS,
-            crankPattern = "60-2 + 3-Window Cummins",
-            defaultRpm = 650,
-            defaultRail = 420,
-            defaultEct = 86,
-            defaultBoostMap = 138,
-            defaultMaf = 40
+            id = "bosch_edc17c63_universal",
+            arduinoVehId = 15,
+            arduinoName = "EDC-17C63",
+            brand = "BOSCH",
+            modelName = "Bosch EDC17C63 Universal",
+            category = "ECU & TRIGGER",
+            ecuSystem = "60-2 + 3-Window Cam",
+            displayCategoryLabel = "ECU",
+            visualType = VehicleVisualType.ECU_CHIP,
+            crankPattern = "60-2 + 3-Window Cam",
+            defaultRpm = 700,
+            defaultRail = 350,
+            defaultEct = 85
         ),
-
-        // ==================== 6. GENERIC TRIGGER WHEELS & TEST ====================
         VehicleModel(
             id = "generic_60_2",
             arduinoVehId = 21,
             arduinoName = "60-2",
             brand = "GENERIC",
-            modelName = "60-2 Standard",
-            category = "GENERIC",
-            ecuSystem = "Universal 60-2 Trigger Wheel",
+            modelName = "60-2 Trigger Wheel",
+            category = "ECU & TRIGGER",
+            ecuSystem = "60-2 + 1-Pulse Cam",
+            displayCategoryLabel = "Generic",
             visualType = VehicleVisualType.TRIGGER_WHEEL,
-            crankPattern = "60-2",
-            defaultRpm = 700,
-            defaultRail = 350,
-            defaultEct = 85
-        ),
-        VehicleModel(
-            id = "generic_36_2",
-            arduinoVehId = 19,
-            arduinoName = "36-2",
-            brand = "GENERIC",
-            modelName = "36-2 Wheel",
-            category = "GENERIC",
-            ecuSystem = "Universal 36-2 Trigger Wheel",
-            visualType = VehicleVisualType.TRIGGER_WHEEL,
-            crankPattern = "36-2",
-            defaultRpm = 700,
-            defaultRail = 350,
-            defaultEct = 85
-        ),
-        VehicleModel(
-            id = "generic_36_1",
-            arduinoVehId = 18,
-            arduinoName = "36-1",
-            brand = "GENERIC",
-            modelName = "36-1 Wheel",
-            category = "GENERIC",
-            ecuSystem = "Universal 36-1 Trigger Wheel",
-            visualType = VehicleVisualType.TRIGGER_WHEEL,
-            crankPattern = "36-1",
+            crankPattern = "60-2 + 1-Pulse Cam",
             defaultRpm = 700,
             defaultRail = 350,
             defaultEct = 85
@@ -913,11 +974,42 @@ object VehicleCatalog {
             arduinoVehId = 20,
             arduinoName = "44-2",
             brand = "GENERIC",
-            modelName = "44-2 Wheel",
-            category = "GENERIC",
-            ecuSystem = "Universal 44-2 Trigger Wheel",
+            modelName = "44-2 Trigger Wheel",
+            category = "ECU & TRIGGER",
+            ecuSystem = "44-2 + 2-Pulse Cam",
+            displayCategoryLabel = "Generic",
             visualType = VehicleVisualType.TRIGGER_WHEEL,
-            crankPattern = "44-2",
+            crankPattern = "44-2 + 2-Pulse Cam",
+            defaultRpm = 700,
+            defaultRail = 350,
+            defaultEct = 85
+        ),
+        VehicleModel(
+            id = "generic_36_2",
+            arduinoVehId = 19,
+            arduinoName = "36-2",
+            brand = "GENERIC",
+            modelName = "36-2 Trigger Wheel",
+            category = "ECU & TRIGGER",
+            ecuSystem = "36-2 + 1-Pulse Cam",
+            displayCategoryLabel = "Generic",
+            visualType = VehicleVisualType.TRIGGER_WHEEL,
+            crankPattern = "36-2 + 1-Pulse Cam",
+            defaultRpm = 700,
+            defaultRail = 350,
+            defaultEct = 85
+        ),
+        VehicleModel(
+            id = "generic_36_1",
+            arduinoVehId = 18,
+            arduinoName = "36-1",
+            brand = "GENERIC",
+            modelName = "36-1 Trigger Wheel",
+            category = "ECU & TRIGGER",
+            ecuSystem = "36-1 + 2-Pulse Cam",
+            displayCategoryLabel = "Generic",
+            visualType = VehicleVisualType.TRIGGER_WHEEL,
+            crankPattern = "36-1 + 2-Pulse Cam",
             defaultRpm = 700,
             defaultRail = 350,
             defaultEct = 85
@@ -927,61 +1019,96 @@ object VehicleCatalog {
             arduinoVehId = 17,
             arduinoName = "24-2",
             brand = "GENERIC",
-            modelName = "24-2 Wheel",
-            category = "GENERIC",
-            ecuSystem = "Universal 24-2 Trigger Wheel",
+            modelName = "24-2 Trigger Wheel",
+            category = "ECU & TRIGGER",
+            ecuSystem = "24-2 Crank Only",
+            displayCategoryLabel = "Generic",
             visualType = VehicleVisualType.TRIGGER_WHEEL,
-            crankPattern = "24-2",
+            crankPattern = "24-2 Crank Only",
             defaultRpm = 700,
             defaultRail = 350,
-            defaultEct = 85
+            defaultEct = 85,
+            defaultCamSync = false
         ),
         VehicleModel(
             id = "generic_12_1",
             arduinoVehId = 16,
             arduinoName = "12-1",
             brand = "GENERIC",
-            modelName = "12-1 Wheel",
-            category = "GENERIC",
-            ecuSystem = "Universal 12-1 Trigger Wheel",
+            modelName = "12-1 Trigger Wheel",
+            category = "ECU & TRIGGER",
+            ecuSystem = "12-1 Crank Only",
+            displayCategoryLabel = "Generic",
             visualType = VehicleVisualType.TRIGGER_WHEEL,
-            crankPattern = "12-1",
+            crankPattern = "12-1 Crank Only",
             defaultRpm = 700,
             defaultRail = 350,
-            defaultEct = 85
+            defaultEct = 85,
+            defaultCamSync = false
+        ),
+
+        // ==================== 5. METER & EPS ====================
+        VehicleModel(
+            id = "test_eps_square",
+            arduinoVehId = 24,
+            arduinoName = "EPS",
+            brand = "TEST",
+            modelName = "EPS (Electric Power Steering)",
+            category = "METER & EPS",
+            ecuSystem = "Continuous Square Wave",
+            displayCategoryLabel = "Test",
+            visualType = VehicleVisualType.METER_CLUSTER,
+            crankPattern = "Continuous Square Wave",
+            defaultRpm = 1000,
+            defaultRail = 0,
+            defaultEct = 85,
+            defaultSpeed = 40,
+            defaultCamSync = false
         ),
         VehicleModel(
             id = "generic_meter_test",
             arduinoVehId = 29,
             arduinoName = "METER-TEST",
-            brand = "GENERIC",
-            modelName = "Meter Test",
-            category = "GENERIC",
-            ecuSystem = "Bench Tachometer & Cluster Test",
-            visualType = VehicleVisualType.TRIGGER_WHEEL,
-            crankPattern = "METER-TEST",
+            brand = "TEST",
+            modelName = "Meter Test (Speedo / Tacho)",
+            category = "METER & EPS",
+            ecuSystem = "Continuous Square Wave",
+            displayCategoryLabel = "Cluster",
+            visualType = VehicleVisualType.METER_CLUSTER,
+            crankPattern = "Continuous Square Wave",
             defaultRpm = 1000,
             defaultRail = 0,
             defaultEct = 85,
-            defaultSpeed = 60
+            defaultSpeed = 60,
+            defaultCamSync = false
+        ),
+        VehicleModel(
+            id = "test_meter_alt",
+            arduinoVehId = 30,
+            arduinoName = "METER TEST 1",
+            brand = "TEST",
+            modelName = "Meter Test 1 (Alternate)",
+            category = "METER & EPS",
+            ecuSystem = "Continuous Square Wave",
+            displayCategoryLabel = "Cluster",
+            visualType = VehicleVisualType.METER_CLUSTER,
+            crankPattern = "Continuous Square Wave",
+            defaultRpm = 1200,
+            defaultRail = 0,
+            defaultEct = 85,
+            defaultSpeed = 80,
+            defaultCamSync = false
         )
     )
 
     fun vehiclesForCategory(category: VehicleCategoryType): List<VehicleModel> {
-        if (category == VehicleCategoryType.LCV) {
-            val lcvModels = allVehicles.filter { it.category.equals("LCV", ignoreCase = true) }
-            val genericTriggerWheels = allVehicles.filter {
-                it.category.equals("GENERIC", ignoreCase = true) && it.id != "generic_meter_test"
-            }
-            return lcvModels + genericTriggerWheels
+        if (category == VehicleCategoryType.ALL) {
+            return allVehicles
         }
-        return allVehicles.filter { it.category.equals(category.name, ignoreCase = true) }
+        return allVehicles.filter { it.category.equals(category.title, ignoreCase = true) }
     }
 
     fun brandsForCategory(category: VehicleCategoryType): List<String> {
-        if (category == VehicleCategoryType.LCV) {
-            return lcvBrands
-        }
         return vehiclesForCategory(category)
             .map { it.brand }
             .distinct()
@@ -993,10 +1120,6 @@ object VehicleCatalog {
             return inCategory
         }
         return inCategory.filter { it.brand.equals(brand, ignoreCase = true) }
-    }
-
-    fun vehiclesForLcvBrand(brand: String): List<VehicleModel> {
-        return vehiclesForCategoryAndBrand(VehicleCategoryType.LCV, brand)
     }
 
     fun findById(id: String): VehicleModel {
@@ -1020,9 +1143,8 @@ data class EcuPresetEntity(
     val ectTemp: Int,
     val vehicleSpeed: Int,
     val accelerator: Int,
-    val boostMapKpa: Int = 105,
-    val mafGramsSec: Int = 18,
     val camSyncEnabled: Boolean = true,
+    val camPolarityInverted: Boolean = false,
     val injectorPulseEnabled: Boolean = true,
     val timestamp: Long = System.currentTimeMillis()
 )
@@ -1068,7 +1190,7 @@ interface StimulationHistoryDao {
 
 @Database(
     entities = [EcuPresetEntity::class, StimulationHistoryEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class EcuLabDatabase : RoomDatabase() {
@@ -1142,18 +1264,29 @@ object HardwarePinoutCatalog {
             shortTag = "CAM",
             category = ArduinoPinCategory.CRANK_CAM,
             signalFormat = "Digital PORTD Phase Pulse",
-            serialCommand = "CAM:1 / CAM:0",
-            wiringNote = "Phase-locked camshaft window output synchronized to D2 crank teeth. Disabled automatically when Cam Sync is switched off (Crank Only)."
+            serialCommand = "CAM:1 / CAM:0 • CAMINV:0 / CAMINV:1",
+            wiringNote = "Phase-locked camshaft window output synchronized to D2 crank teeth. Supports Normal (CAMINV:0) and Inverted (CAMINV:1) polarity."
         ),
         ArduinoPinAssignment(
             pin = "D11",
             portRegister = "PB3 (Timer2 OC2A)",
-            signalName = "Acceleration Pedal (APP)",
-            shortTag = "ACC",
+            signalName = "Accelerator Pedal 1 (APP1)",
+            shortTag = "APP1",
             category = ArduinoPinCategory.ANALOG_PWM,
-            signalFormat = "PWM 0–255 -> RC 0–5V Analog Filter",
-            serialCommand = "ACC:0–100",
-            wiringNote = "0–100% accelerator slider maps to 8-bit PWM duty (0–255). Feed through an RC low-pass filter (10 kOhm + 10 uF) to output smooth 0.00V–5.00V analog pedal voltage.",
+            signalFormat = "PWM -> RC 0.75V - 4.20V",
+            serialCommand = "APP:0-100",
+            wiringNote = "Primary accelerator pedal signal smoothed via 1kΩ + 10µF RC filter.",
+            requiresRcFilter = true
+        ),
+        ArduinoPinAssignment(
+            pin = "D10",
+            portRegister = "PB2 (Timer2 Soft-PWM)",
+            signalName = "Accelerator Pedal 2 (APP2)",
+            shortTag = "APP2",
+            category = ArduinoPinCategory.ANALOG_PWM,
+            signalFormat = "PWM -> RC 0.38V - 2.10V",
+            serialCommand = "APP:0-100 (50% Track)",
+            wiringNote = "Secondary accelerator pedal signal smoothed via 1kΩ + 10µF RC filter.",
             requiresRcFilter = true
         ),
         ArduinoPinAssignment(
@@ -1189,17 +1322,6 @@ object HardwarePinoutCatalog {
             wiringNote = "Outputs vehicle speed signal (0–160 km/h) for ECU road-speed input and instrument cluster testing."
         ),
         ArduinoPinAssignment(
-            pin = "D10",
-            portRegister = "PB2 (Timer1 OC1B)",
-            signalName = "Boost Pressure / Air Mass (MAP / MAF)",
-            shortTag = "MAP/MAF",
-            category = ArduinoPinCategory.ANALOG_PWM,
-            signalFormat = "PWM 0–255 -> RC 0–5V Analog Filter",
-            serialCommand = "MAP:100–300, MAF:0–500",
-            wiringNote = "Auxiliary analog sensor channel smoothed via RC low-pass filter for turbo boost MAP (100–300 kPa) or MAF (0–500 g/s) bench testing.",
-            requiresRcFilter = true
-        ),
-        ArduinoPinAssignment(
             pin = "D0 / D1",
             portRegister = "PD0 RX / PD1 TX (UART)",
             signalName = "HC-05 Bluetooth Serial Link",
@@ -1216,14 +1338,13 @@ object HardwarePinoutCatalog {
         return ((clamped / 100f) * 255f + 0.5f).toInt().coerceIn(0, 255)
     }
 
-    fun accelRcVoltage(percent: Int): Float {
-        val clamped = percent.coerceIn(0, 100)
-        return (clamped / 100f) * 5.0f
-    }
+    fun accelRcVoltage(percent: Int): Float = StimulableSensor.app1Voltage(percent)
 
-    fun accelRcVoltageString(percent: Int): String {
-        return String.format(Locale.US, "%.2fV", accelRcVoltage(percent))
-    }
+    fun accelRcVoltageString(percent: Int): String = StimulableSensor.app1VoltageString(percent)
+
+    fun app1VoltageString(percent: Int): String = StimulableSensor.app1VoltageString(percent)
+
+    fun app2VoltageString(percent: Int): String = StimulableSensor.app2VoltageString(percent)
 
     fun filterPins(category: ArduinoPinCategory, query: String): List<ArduinoPinAssignment> {
         val byCategory = if (category == ArduinoPinCategory.ALL) {

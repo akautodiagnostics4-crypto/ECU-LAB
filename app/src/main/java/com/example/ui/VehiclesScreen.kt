@@ -72,208 +72,12 @@ import com.example.ui.theme.brushedMetalPanel
 import com.example.ui.theme.carbonFiberBackground
 
 /**
- * Step 1 inside ECU STIMULATION:
- * All 5 vehicle categories are unlocked and active:
- * CAR, LCV, TRUCK (HCV), BUS, and GENERIC TRIGGER WHEELS.
- */
-@Composable
-fun EcuCategorySelectionScreen(
-    btState: BtConnectionState,
-    onBack: () -> Unit,
-    onOpenBluetoothSheet: () -> Unit,
-    onSelectCategory: (VehicleCategoryType) -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .carbonFiberBackground()
-            .testTag("ecu_category_screen"),
-        contentAlignment = Alignment.TopCenter
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 580.dp)
-        ) {
-            SubScreenTopBar(
-                title = "VEHICLE CATEGORY",
-                btState = btState,
-                onBack = onBack,
-                onOpenBluetoothSheet = onOpenBluetoothSheet,
-                backTestTag = "category_back_button"
-            )
-
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(VehicleCategoryType.entries) { category ->
-                    CategoryOptionCard(
-                        category = category,
-                        onClick = { onSelectCategory(category) }
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CategoryOptionCard(
-    category: VehicleCategoryType,
-    onClick: () -> Unit
-) {
-    val count = remember(category) { VehicleCatalog.vehiclesForCategory(category).size }
-    val brandsLabel = remember(category) {
-        VehicleCatalog.brandsForCategory(category).joinToString(" • ") {
-            it.lowercase().replaceFirstChar { c -> c.uppercase() }
-        }
-    }
-
-    val (previewDrawable, iconVector, accentColor) = when (category) {
-        VehicleCategoryType.CAR -> Triple(
-            R.drawable.img_car_front_glow_1794742208220,
-            Icons.Default.DirectionsCar,
-            CyanGlow
-        )
-        VehicleCategoryType.LCV -> Triple(
-            R.drawable.vehicle_mahindra_pickup,
-            Icons.Default.LocalShipping,
-            SignalGreen
-        )
-        VehicleCategoryType.HCV -> Triple(
-            R.drawable.img_vehicle_truck_bench_1794742209701,
-            Icons.Default.LocalShipping,
-            GoldAccent
-        )
-        VehicleCategoryType.BUS -> Triple(
-            R.drawable.img_category_bus_1794747200488,
-            Icons.Default.DirectionsBus,
-            ElectricBlue
-        )
-        VehicleCategoryType.GENERIC -> Triple(
-            R.drawable.img_ecu_hardware_box_1794742207159,
-            Icons.Default.SettingsInputComponent,
-            SignalGreen
-        )
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .brushedMetalPanel(
-                cornerRadius = 16.dp,
-                borderColor = accentColor.copy(alpha = 0.78f),
-                borderWidth = 1.5.dp,
-                elevated = true
-            )
-            .clickable { onClick() }
-            .testTag("category_card_${category.name.lowercase()}")
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(width = 112.dp, height = 78.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .border(1.dp, accentColor.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
-            ) {
-                Image(
-                    painter = painterResource(id = previewDrawable),
-                    contentDescription = category.title,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(5.dp)
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .background(RecessedWell.copy(alpha = 0.85f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = iconVector,
-                        contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
-            }
-
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = category.title,
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = TextWhite,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.2.sp
-                    )
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(SignalGreenBg)
-                            .border(1.dp, SignalGreen, RoundedCornerShape(6.dp))
-                            .padding(horizontal = 7.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = "$count PROFILES",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = SignalGreen,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 9.sp
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Text(
-                    text = category.subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Text(
-                    text = brandsLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = accentColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = "Open ${category.title}",
-                tint = CyanGlow,
-                modifier = Modifier.size(26.dp)
-            )
-        }
-    }
-}
-
-/**
- * Step 2 inside ECU STIMULATION:
- * Unified searchable Vehicle & Brand browser for any category (CAR, LCV, TRUCK, BUS, GENERIC).
- * Tapping any vehicle selects it, updates hardware VEH:<id>, and opens the single-page Control Deck.
+ * Unified Vehicle Library Screen inside ECU STIMULATION:
+ * - Search bar across models, brands, and ECU patterns
+ * - Top Vehicle Category Tabs: ALL, LCV, CAR & SUV, HCV & TRUCK, ECU & TRIGGER, METER & EPS
+ * - Secondary Brand Filter row dynamically scoped to the active Category tab
+ * - Vehicle Cards with custom Brand Logo badge + uploaded photo or crisp Vector Silhouette thumbnail
+ * - Tapping any card sends VEH:<id>\n + CAM:<0|1>\n and opens the ECU Control Deck
  */
 @Composable
 fun CategoryVehiclesScreen(
@@ -284,6 +88,7 @@ fun CategoryVehiclesScreen(
     btState: BtConnectionState,
     onBack: () -> Unit,
     onOpenBluetoothSheet: () -> Unit,
+    onSelectCategory: (VehicleCategoryType) -> Unit,
     onSelectBrandFilter: (String) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onSelectVehicle: (VehicleModel) -> Unit
@@ -302,7 +107,8 @@ fun CategoryVehiclesScreen(
                 it.modelName.contains(q, ignoreCase = true) ||
                     it.brand.contains(q, ignoreCase = true) ||
                     it.ecuSystem.contains(q, ignoreCase = true) ||
-                    it.displayCategoryLabel.contains(q, ignoreCase = true)
+                    it.displayCategoryLabel.contains(q, ignoreCase = true) ||
+                    it.category.contains(q, ignoreCase = true)
             }
         }
     }
@@ -320,7 +126,7 @@ fun CategoryVehiclesScreen(
                 .widthIn(max = 580.dp)
         ) {
             SubScreenTopBar(
-                title = "${category.title} LINEUP",
+                title = "VEHICLE LIBRARY",
                 btState = btState,
                 onBack = onBack,
                 onOpenBluetoothSheet = onOpenBluetoothSheet,
@@ -333,7 +139,7 @@ fun CategoryVehiclesScreen(
                 onValueChange = onSearchQueryChange,
                 placeholder = {
                     Text(
-                        text = "Search ${category.title.lowercase()} brand or model...",
+                        text = "Search model, brand or ECU system...",
                         color = TextMuted,
                         style = MaterialTheme.typography.bodyMedium
                     )
@@ -347,7 +153,10 @@ fun CategoryVehiclesScreen(
                 },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { onSearchQueryChange("") }) {
+                        IconButton(
+                            onClick = { onSearchQueryChange("") },
+                            modifier = Modifier.size(48.dp)
+                        ) {
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = "Clear Search",
@@ -372,11 +181,45 @@ fun CategoryVehiclesScreen(
                     .testTag("vehicle_search_input")
             )
 
-            // Horizontal Brand Filter Chips (if >1 brand)
+            // Top Vehicle Categories Row (ALL, LCV, CAR & SUV, HCV & TRUCK, ECU & TRIGGER, METER & EPS)
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.testTag("vehicle_category_tabs_row")
+            ) {
+                items(VehicleCategoryType.entries) { tabCategory ->
+                    val isSelected = tabCategory == category
+                    Box(
+                        modifier = Modifier
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isSelected) ElectricBlue.copy(alpha = 0.28f) else RecessedWell)
+                            .border(
+                                width = if (isSelected) 1.5.dp else 1.dp,
+                                color = if (isSelected) CyanGlow else BorderSubtle,
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            .clickable { onSelectCategory(tabCategory) }
+                            .padding(horizontal = 14.dp)
+                            .testTag("category_tab_${tabCategory.name.lowercase()}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = tabCategory.title,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (isSelected) CyanGlow else TextWhite,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            // Secondary Brand Filter Row (ALL + Brands in active category)
             if (categoryBrands.size > 2) {
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.testTag("vehicle_brand_filters_row")
                 ) {
                     items(categoryBrands) { brand ->
                         val isSelected = selectedBrandFilter.equals(brand, ignoreCase = true)
@@ -392,7 +235,7 @@ fun CategoryVehiclesScreen(
                                 )
                                 .clickable { onSelectBrandFilter(brand) }
                                 .padding(horizontal = 12.dp)
-                                .testTag("brand_chip_${brand.lowercase().replace(" ", "_")}"),
+                                .testTag("brand_chip_${brand.lowercase().replace(" ", "_").replace("/", "_")}"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
@@ -419,7 +262,7 @@ fun CategoryVehiclesScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "No matching ${category.title.lowercase()} profiles found.",
+                        text = "No matching profiles found in ${category.title}.",
                         style = MaterialTheme.typography.bodyLarge,
                         color = TextSecondary
                     )
@@ -466,21 +309,29 @@ private fun VehicleProfileCard(
             .testTag("vehicle_card_${vehicle.id}")
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            val isLightStudio = isLightStudioVehicleDrawable(vehicle)
+            val photoRes = vehiclePreviewDrawableOrNull(vehicle)
+            val isLightStudio = photoRes != null && isLightStudioVehicleDrawable(vehicle)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(155.dp)
                     .background(if (isLightStudio) Color.White else Color(0xFF061024))
             ) {
-                Image(
-                    painter = painterResource(id = vehiclePreviewDrawable(vehicle)),
-                    contentDescription = "${vehicle.brand} ${vehicle.modelName}",
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(if (isLightStudio) 8.dp else 0.dp),
-                    contentScale = if (isLightStudio) ContentScale.Fit else ContentScale.Crop
-                )
+                if (photoRes != null) {
+                    Image(
+                        painter = painterResource(id = photoRes),
+                        contentDescription = "${vehicle.brand} ${vehicle.modelName}",
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(if (isLightStudio) 8.dp else 0.dp),
+                        contentScale = if (isLightStudio) ContentScale.Fit else ContentScale.Crop
+                    )
+                } else {
+                    VehicleVectorSilhouette(
+                        vehicle = vehicle,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
 
                 Box(
                     modifier = Modifier
@@ -489,13 +340,13 @@ private fun VehicleProfileCard(
                             Brush.verticalGradient(
                                 colors = listOf(
                                     Color.Transparent,
-                                    if (isLightStudio) Color(0xFF061024).copy(alpha = 0.25f) else Color(0xFF061024).copy(alpha = 0.88f)
+                                    if (isLightStudio) Color(0xFF061024).copy(alpha = 0.25f) else Color(0xFF061024).copy(alpha = 0.72f)
                                 )
                             )
                         )
                 )
 
-                // Brand Logo Overlay in top-left corner
+                // Brand Logo Emblem Badge in top-left corner
                 Row(
                     modifier = Modifier
                         .align(Alignment.TopStart)
@@ -552,6 +403,8 @@ private fun VehicleProfileCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+
+                Spacer(modifier = Modifier.width(8.dp))
 
                 Box(
                     modifier = Modifier

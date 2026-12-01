@@ -33,7 +33,11 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `all vehicle categories are unlocked and arduino VEH IDs match specification`() {
+    fun `all 6 vehicle library tabs and all 53 arduino VEH IDs match specification`() {
+        assertEquals(
+            listOf("ALL", "LCV", "CAR & SUV", "HCV & TRUCK", "ECU & TRIGGER", "METER & EPS"),
+            VehicleCategoryType.entries.map { it.title }
+        )
         VehicleCategoryType.entries.forEach { category ->
             assertFalse("Expected ${category.title} to be unlocked", category.isComingSoon)
             assertTrue(
@@ -46,18 +50,26 @@ class ExampleRobolectricTest {
             )
         }
 
-        // Exact Arduino PROGMEM ID checks (0..50)
+        // Complete 53 Arduino PROGMEM IDs (0..52) across 55 profile cards
+        assertEquals(55, VehicleCatalog.allVehicles.size)
+        assertEquals((0..52).toSet(), VehicleCatalog.allVehicles.map { it.arduinoVehId }.toSet())
+
+        // Exact Arduino PROGMEM ID checks across all categories
         assertEquals(0, VehicleCatalog.findById("maruti_eeco").arduinoVehId)
         assertEquals(1, VehicleCatalog.findById("tata_ace_gold").arduinoVehId)
         assertEquals(39, VehicleCatalog.findById("tata_intra_v30_v50").arduinoVehId)
+        assertEquals(39, VehicleCatalog.findById("tata_yodha").arduinoVehId)
         assertEquals(10, VehicleCatalog.findById("mahindra_bolero_pickup").arduinoVehId)
         assertEquals(35, VehicleCatalog.findById("ashok_leyland_dost").arduinoVehId)
         assertEquals(37, VehicleCatalog.findById("force_traveller").arduinoVehId)
         assertEquals(38, VehicleCatalog.findById("bharatbenz_bs6_truck").arduinoVehId)
         assertEquals(44, VehicleCatalog.findById("cummins_isbe_bs6").arduinoVehId)
         assertEquals(50, VehicleCatalog.findById("toyota_etios").arduinoVehId)
+        assertEquals(52, VehicleCatalog.findById("mahindra_old_scorpio_thar").arduinoVehId)
         assertEquals(21, VehicleCatalog.findById("generic_60_2").arduinoVehId)
+        assertEquals(24, VehicleCatalog.findById("test_eps_square").arduinoVehId)
         assertEquals(29, VehicleCatalog.findById("generic_meter_test").arduinoVehId)
+        assertEquals(30, VehicleCatalog.findById("test_meter_alt").arduinoVehId)
     }
 
     @Test
@@ -118,30 +130,33 @@ class ExampleRobolectricTest {
         assertTrue(vm.uiState.value.showBtConnectFirstDialog)
         assertEquals("Connect Bluetooth first", vm.uiState.value.statusBannerMessage)
 
-        // Reset sets all telemetry values to 0
+        // Reset sets all telemetry values to 0 and resets Cam Polarity to Normal
+        vm.setCamPolarityInverted(true)
+        assertTrue(vm.uiState.value.camPolarityInverted)
         vm.resetAllValuesToZero()
         assertEquals(0, vm.uiState.value.rpm)
         assertEquals(0, vm.uiState.value.railPressure)
         assertEquals(0, vm.uiState.value.ectTemp)
         assertEquals(0, vm.uiState.value.vehicleSpeed)
-        assertEquals(0, vm.uiState.value.boostMapKpa)
-        assertEquals(0, vm.uiState.value.mafGramsSec)
+        assertEquals(0, vm.uiState.value.accelerator)
+        assertFalse(vm.uiState.value.camPolarityInverted)
     }
 
     @Test
-    fun `sensor stimulation mode allows selecting multiple sensors freely`() {
+    fun `sensor stimulation mode allows selecting multiple active sensors freely`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val vm = EcuLabViewModel(app)
 
         vm.openSensorStimulation()
         assertEquals(AppRoute.SensorStimulation, vm.uiState.value.currentRoute)
         assertEquals(2, vm.uiState.value.sensorStimulationTicked.size)
+        assertEquals(4, StimulableSensor.entries.size)
 
         vm.toggleSensorStimulationTick(StimulableSensor.VEHICLE_SPEED)
-        vm.toggleSensorStimulationTick(StimulableSensor.BOOST_PRESSURE)
+        vm.toggleSensorStimulationTick(StimulableSensor.ACCELERATOR)
         assertEquals(4, vm.uiState.value.sensorStimulationTicked.size)
         assertTrue(StimulableSensor.VEHICLE_SPEED in vm.uiState.value.sensorStimulationTicked)
-        assertTrue(StimulableSensor.BOOST_PRESSURE in vm.uiState.value.sensorStimulationTicked)
+        assertTrue(StimulableSensor.ACCELERATOR in vm.uiState.value.sensorStimulationTicked)
         assertEquals(null, vm.uiState.value.statusBannerMessage)
     }
 
@@ -154,9 +169,9 @@ class ExampleRobolectricTest {
         assertEquals(2, vm.uiState.value.ecuPickedSensors.size)
 
         vm.toggleEcuPickedSensor(StimulableSensor.VEHICLE_SPEED)
-        vm.toggleEcuPickedSensor(StimulableSensor.AIR_MASS)
+        vm.toggleEcuPickedSensor(StimulableSensor.ACCELERATOR)
         assertEquals(4, vm.uiState.value.ecuPickedSensors.size)
-        assertTrue(StimulableSensor.AIR_MASS in vm.uiState.value.ecuPickedSensors)
+        assertTrue(StimulableSensor.ACCELERATOR in vm.uiState.value.ecuPickedSensors)
         assertEquals(null, vm.uiState.value.statusBannerMessage)
     }
 
@@ -204,13 +219,18 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `acceleration pedal 0 to 100 works as standalone selectable sensor in both modes`() {
+    fun `acceleration pedal 0 to 100 maps dual APP1 and APP2 tracks and works in both modes`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val vm = EcuLabViewModel(app)
 
         assertEquals(0, StimulableSensor.ACCELERATOR.minValue)
         assertEquals(100, StimulableSensor.ACCELERATOR.maxValue)
-        assertEquals("ACC", StimulableSensor.ACCELERATOR.shortLabel)
+        assertEquals("APP", StimulableSensor.ACCELERATOR.shortLabel)
+
+        assertEquals("0.75V", StimulableSensor.app1VoltageString(0))
+        assertEquals("4.20V", StimulableSensor.app1VoltageString(100))
+        assertEquals("0.38V", StimulableSensor.app2VoltageString(0))
+        assertEquals("2.10V", StimulableSensor.app2VoltageString(100))
 
         val initialRpm = vm.uiState.value.rpm
         val initialRail = vm.uiState.value.railPressure
@@ -226,6 +246,14 @@ class ExampleRobolectricTest {
         // Standalone pedal signal: RPM & Rail Pressure stay untouched
         assertEquals(initialRpm, vm.uiState.value.rpm)
         assertEquals(initialRail, vm.uiState.value.railPressure)
+
+        // Cam Polarity toggle stays controllable even when Cam Sync is OFF
+        vm.toggleCamSync(false)
+        assertFalse(vm.uiState.value.camSyncEnabled)
+        vm.setCamPolarityInverted(true)
+        assertTrue(vm.uiState.value.camPolarityInverted)
+        vm.setCamPolarityInverted(false)
+        assertFalse(vm.uiState.value.camPolarityInverted)
 
         // Clamp bounds 0..100
         vm.updateSensorValue(StimulableSensor.ACCELERATOR, 140, immediate = true)
@@ -246,15 +274,15 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `hardware pinout catalog maps D2 crank D3 cam D11 accel PWM and sensor pins accurately`() {
+    fun `hardware pinout catalog maps D2 crank D3 cam D10 APP2 D11 APP1 and sensor pins accurately`() {
         val byPin = HardwarePinoutCatalog.pins.associateBy { it.pin }
         assertTrue(byPin.containsKey("D2"))
         assertTrue(byPin.containsKey("D3"))
         assertTrue(byPin.containsKey("D11"))
+        assertTrue(byPin.containsKey("D10"))
         assertTrue(byPin.containsKey("D5"))
         assertTrue(byPin.containsKey("D6"))
         assertTrue(byPin.containsKey("D9"))
-        assertTrue(byPin.containsKey("D10"))
         assertTrue(byPin.containsKey("D0 / D1"))
 
         assertEquals("CRANK", byPin["D2"]?.shortTag)
@@ -262,25 +290,35 @@ class ExampleRobolectricTest {
 
         assertEquals("CAM", byPin["D3"]?.shortTag)
         assertTrue(byPin["D3"]!!.portRegister.contains("PD3"))
+        assertTrue(byPin["D3"]!!.serialCommand.contains("CAMINV"))
 
         val d11 = byPin["D11"]!!
-        assertEquals("ACC", d11.shortTag)
+        assertEquals("APP1", d11.shortTag)
+        assertEquals("Accelerator Pedal 1 (APP1)", d11.signalName)
+        assertEquals("PB3 (Timer2 OC2A)", d11.portRegister)
+        assertEquals("PWM -> RC 0.75V - 4.20V", d11.signalFormat)
+        assertEquals("APP:0-100", d11.serialCommand)
+        assertTrue(d11.wiringNote.contains("1kΩ + 10µF"))
         assertTrue(d11.requiresRcFilter)
-        assertTrue(d11.signalFormat.contains("PWM 0–255"))
-        assertTrue(d11.signalFormat.contains("0–5V"))
+
+        val d10 = byPin["D10"]!!
+        assertEquals("APP2", d10.shortTag)
+        assertEquals("Accelerator Pedal 2 (APP2)", d10.signalName)
+        assertEquals("PB2 (Timer2 Soft-PWM)", d10.portRegister)
+        assertEquals("PWM -> RC 0.38V - 2.10V", d10.signalFormat)
+        assertEquals("APP:0-100 (50% Track)", d10.serialCommand)
+        assertTrue(d10.wiringNote.contains("1kΩ + 10µF"))
+        assertTrue(d10.requiresRcFilter)
 
         assertEquals("FRP", byPin["D5"]?.shortTag)
         assertEquals("ECT", byPin["D6"]?.shortTag)
         assertEquals("VSS", byPin["D9"]?.shortTag)
-        assertEquals("MAP/MAF", byPin["D10"]?.shortTag)
 
-        // Pin 11 PWM 0..255 and RC voltage helpers
-        assertEquals(0, HardwarePinoutCatalog.accelPwmByte(0))
-        assertEquals(128, HardwarePinoutCatalog.accelPwmByte(50))
-        assertEquals(255, HardwarePinoutCatalog.accelPwmByte(100))
-        assertEquals("0.00V", HardwarePinoutCatalog.accelRcVoltageString(0))
-        assertEquals("2.50V", HardwarePinoutCatalog.accelRcVoltageString(50))
-        assertEquals("5.00V", HardwarePinoutCatalog.accelRcVoltageString(100))
+        // Pin 11 APP1 & Pin 10 APP2 RC voltage helpers
+        assertEquals("0.75V", HardwarePinoutCatalog.app1VoltageString(0))
+        assertEquals("4.20V", HardwarePinoutCatalog.app1VoltageString(100))
+        assertEquals("0.38V", HardwarePinoutCatalog.app2VoltageString(0))
+        assertEquals("2.10V", HardwarePinoutCatalog.app2VoltageString(100))
 
         // Filtering by category & search query
         assertEquals(2, HardwarePinoutCatalog.filterPins(ArduinoPinCategory.CRANK_CAM, "").size)
@@ -299,60 +337,66 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `rearranged lcv lineup and generic filter tab match exact order subtitles and arduino veh ids`() {
-        val lcvBrands = VehicleCatalog.brandsForCategory(VehicleCategoryType.LCV)
+    fun `categorized 55-profile vehicle library tabs brand filters and unified navigation work as expected`() {
+        assertEquals(55, VehicleCatalog.vehiclesForCategory(VehicleCategoryType.ALL).size)
+        assertEquals(13, VehicleCatalog.vehiclesForCategory(VehicleCategoryType.LCV).size)
+        assertEquals(29, VehicleCatalog.vehiclesForCategory(VehicleCategoryType.CAR_SUV).size)
+        assertEquals(2, VehicleCatalog.vehiclesForCategory(VehicleCategoryType.HCV_TRUCK).size)
+        assertEquals(8, VehicleCatalog.vehiclesForCategory(VehicleCategoryType.ECU_TRIGGER).size)
+        assertEquals(3, VehicleCatalog.vehiclesForCategory(VehicleCategoryType.METER_EPS).size)
+
         assertEquals(
-            listOf("TATA", "MAHINDRA", "ASHOK LEYLAND", "FORCE", "BHARATBENZ", "GENERIC"),
-            lcvBrands
+            listOf("TATA", "MAHINDRA", "ASHOK LEYLAND", "FORCE"),
+            VehicleCatalog.brandsForCategory(VehicleCategoryType.LCV)
         )
-
-        val lcvLineup = VehicleCatalog.vehiclesForCategory(VehicleCategoryType.LCV)
-        assertEquals(23, lcvLineup.size)
-
-        val expected = listOf(
-            // 1. MAHINDRA LCV & PICKUP
-            Triple("Bolero Pik-Up CRDe", "LCV • Bosch EDC17C55 / BOLERO-PICKUP", 10),
-            Triple("Bolero Power+ / Camper", "LCV • Bosch EDC17C63", 15),
-            Triple("Genio CRDe", "LCV • Bosch EDC17C55", 9),
-            Triple("Supro Profit Truck (BS4)", "LCV • Bosch EDC17C61", 45),
-            Triple("Supro Profit Truck (BS6 2-Cyl)", "LCV • Bosch MD1CS018", 49),
-            Triple("Jeeto / Maxitruck (BS4 3-Cyl)", "LCV • Delphi DCM2.5", 25),
-            Triple("Jeeto Plus (BS6 1-Cyl)", "LCV • Bosch MD1CS018", 48),
-            Triple("Maxximo Plus (2-Cyl)", "LCV • 60-2 Crank Only", 7),
-            // 2. TATA LCV & LIGHT TRUCK
-            Triple("Ace Gold (1-Cyl)", "LCV • Delphi DCM2.5 (Crank Only)", 1),
-            Triple("Intra V30 / V50", "LCV • Delphi DCM7.1AP BS6", 39),
-            Triple("Yodha Pickup", "LCV • Delphi DCM7.1AP BS6", 39),
-            Triple("407 Gold SFC", "LCV • Bosch MD1CS018 / 1212", 46),
-            Triple("709g / Ultra T.7", "LCV • Truck BS6 Profile", 38),
-            // 3. ASHOK LEYLAND
-            Triple("Dost / Dost+ / Bada Dost", "LCV • Delphi DCM2.5 / BS6", 35),
-            Triple("Partner 4-Tyre / 6-Tyre", "LCV • Hino / Leyland 60-2", 35),
-            // 4. FORCE MOTORS
-            Triple("Traveller / Urbania / Trax", "LCV • Bosch EDC16 / EDC17", 37),
-            // 5. BHARATBENZ
-            Triple("BharatBenz LCV / MD6", "Commercial • Truck BS6", 38),
-            // 6. GENERIC TRIGGER WHEELS
-            Triple("60-2 Standard", "GENERIC • Universal 60-2 Trigger Wheel", 21),
-            Triple("36-2 Wheel", "GENERIC • Universal 36-2 Trigger Wheel", 19),
-            Triple("36-1 Wheel", "GENERIC • Universal 36-1 Trigger Wheel", 18),
-            Triple("44-2 Wheel", "GENERIC • Universal 44-2 Trigger Wheel", 20),
-            Triple("24-2 Wheel", "GENERIC • Universal 24-2 Trigger Wheel", 17),
-            Triple("12-1 Wheel", "GENERIC • Universal 12-1 Trigger Wheel", 16)
-        )
-
-        expected.forEachIndexed { index, (name, subtitle, vehId) ->
-            val v = lcvLineup[index]
-            assertEquals("Mismatch model at $index", name, v.modelName)
-            assertEquals("Mismatch subtitle at $index", subtitle, "${v.displayCategoryLabel} • ${v.ecuSystem}")
-            assertEquals("Mismatch VEH ID at $index", vehId, v.arduinoVehId)
-        }
-
-        val genericTabVehicles = VehicleCatalog.vehiclesForCategoryAndBrand(VehicleCategoryType.LCV, "GENERIC")
         assertEquals(
-            listOf("60-2 Standard", "36-2 Wheel", "36-1 Wheel", "44-2 Wheel", "24-2 Wheel", "12-1 Wheel"),
-            genericTabVehicles.map { it.modelName }
+            listOf("DELPHI", "BOSCH", "GENERIC"),
+            VehicleCatalog.brandsForCategory(VehicleCategoryType.ECU_TRIGGER)
         )
+
+        val lcvFirst = VehicleCatalog.vehiclesForCategory(VehicleCategoryType.LCV).first()
+        assertEquals("Ace Gold (1-Cyl)", lcvFirst.modelName)
+        assertEquals("LCV • Delphi DCM2.5 (60-2 Crank Only)", "${lcvFirst.displayCategoryLabel} • ${lcvFirst.ecuSystem}")
+        assertEquals(1, lcvFirst.arduinoVehId)
+        assertFalse(lcvFirst.defaultCamSync)
+
+        val oldScorpio = VehicleCatalog.findByArduinoId(52)!!
+        assertEquals("Old Scorpio / Old Thar CRDe (SRPO THR CRDE)", oldScorpio.modelName)
+        assertEquals("SUV • Bosch EDC16/CRDe (60-2 + Half-Cycle Cam)", "${oldScorpio.displayCategoryLabel} • ${oldScorpio.ecuSystem}")
+
+        val truckBs6 = VehicleCatalog.findByArduinoId(38)!!
+        assertEquals("Truck BS6 (Tata 709g / Ultra / BharatBenz)", truckBs6.modelName)
+        assertEquals("HCV • 60-2 High-Res + BS6 Cam", "${truckBs6.displayCategoryLabel} • ${truckBs6.ecuSystem}")
+
+        val genericWheels = VehicleCatalog.vehiclesForCategoryAndBrand(VehicleCategoryType.ECU_TRIGGER, "GENERIC")
+        assertEquals(
+            listOf(
+                "60-2 Trigger Wheel",
+                "44-2 Trigger Wheel",
+                "36-2 Trigger Wheel",
+                "36-1 Trigger Wheel",
+                "24-2 Trigger Wheel",
+                "12-1 Trigger Wheel"
+            ),
+            genericWheels.map { it.modelName }
+        )
+
+        val meterProfiles = VehicleCatalog.vehiclesForCategory(VehicleCategoryType.METER_EPS)
+        assertEquals(listOf(24, 29, 30), meterProfiles.map { it.arduinoVehId })
+        assertTrue(meterProfiles.none { it.defaultCamSync })
+
+        // Navigation opens unified Vehicle Library directly on ALL tab and resets brand filter on category change
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = EcuLabViewModel(app)
+        vm.openEcuStimulation()
+        assertEquals(AppRoute.CategoryVehicles, vm.uiState.value.currentRoute)
+        assertEquals(VehicleCategoryType.ALL, vm.uiState.value.selectedCategory)
+
+        vm.selectBrandFilter("MAHINDRA")
+        assertEquals("MAHINDRA", vm.uiState.value.selectedBrandFilter)
+        vm.selectVehicleCategory(VehicleCategoryType.CAR_SUV)
+        assertEquals(VehicleCategoryType.CAR_SUV, vm.uiState.value.selectedCategory)
+        assertEquals("ALL", vm.uiState.value.selectedBrandFilter)
     }
 }
 

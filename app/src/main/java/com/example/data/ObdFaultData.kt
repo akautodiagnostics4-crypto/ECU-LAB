@@ -8,9 +8,8 @@ enum class ObdFaultSeverity(val label: String) {
 enum class ObdFaultCategory(val label: String) {
     ALL("ALL"),
     RAIL("RAIL"),
+    APP("APP"),
     ECT("ECT"),
-    MAP("MAP"),
-    MAF("MAF"),
     VSS("VSS"),
     CRANK_CAM("CRANK/CAM")
 }
@@ -87,49 +86,27 @@ enum class ObdFaultCode(
         faultConditionSummary = "Drives ECT to 120 °C (overheat / short to ground)",
         expectedEcuResponse = "MIL ON • Overheat protection derate, cooling fan 100%, A/C compressor cut"
     ),
-    P0237_BOOST_LOW(
-        code = "P0237",
-        title = "Turbocharger Boost Sensor A Circuit Low",
-        category = ObdFaultCategory.MAP,
-        targetSensor = StimulableSensor.BOOST_PRESSURE,
+    P0122_APP_LOW(
+        code = "P0122",
+        title = "Throttle / Pedal Position Sensor A Circuit Low",
+        category = ObdFaultCategory.APP,
+        targetSensor = StimulableSensor.ACCELERATOR,
         severity = ObdFaultSeverity.WARNING,
         triggersLimpMode = true,
-        simulatedSensorValue = 100,
-        faultConditionSummary = "Clamps Boost MAP to 100 kPa (atmospheric/no boost)",
-        expectedEcuResponse = "MIL ON • Disables VGT boost control, limits fuel quantity (smoke limiter)"
+        simulatedSensorValue = 0,
+        faultConditionSummary = "Clamps Accelerator Pedal to 0% (APP1 0.75V / APP2 0.38V)",
+        expectedEcuResponse = "MIL ON • Locks throttle response to idle-limp fallback RPM"
     ),
-    P0238_BOOST_HIGH(
-        code = "P0238",
-        title = "Turbocharger Boost Sensor A Circuit High",
-        category = ObdFaultCategory.MAP,
-        targetSensor = StimulableSensor.BOOST_PRESSURE,
+    P0123_APP_HIGH(
+        code = "P0123",
+        title = "Throttle / Pedal Position Sensor A Circuit High",
+        category = ObdFaultCategory.APP,
+        targetSensor = StimulableSensor.ACCELERATOR,
         severity = ObdFaultSeverity.CRITICAL,
         triggersLimpMode = true,
-        simulatedSensorValue = 295,
-        faultConditionSummary = "Spikes Boost MAP to 295 kPa (overboost fault)",
-        expectedEcuResponse = "MIL ON • Immediate overboost fuel cut & limp-home boost reduction"
-    ),
-    P0102_MAF_LOW(
-        code = "P0102",
-        title = "Mass Air Flow (MAF) Circuit Low Input",
-        category = ObdFaultCategory.MAF,
-        targetSensor = StimulableSensor.AIR_MASS,
-        severity = ObdFaultSeverity.WARNING,
-        triggersLimpMode = false,
-        simulatedSensorValue = 0,
-        faultConditionSummary = "Drops Air Mass Flow to 0 g/s",
-        expectedEcuResponse = "MIL ON • Falls back to speed-density MAP model & disables EGR loop"
-    ),
-    P0103_MAF_HIGH(
-        code = "P0103",
-        title = "Mass Air Flow (MAF) Circuit High Input",
-        category = ObdFaultCategory.MAF,
-        targetSensor = StimulableSensor.AIR_MASS,
-        severity = ObdFaultSeverity.WARNING,
-        triggersLimpMode = true,
-        simulatedSensorValue = 480,
-        faultConditionSummary = "Drives Air Mass Flow to 480 g/s",
-        expectedEcuResponse = "MIL ON • EGR disabled, smoke-map fuel limiting active"
+        simulatedSensorValue = 100,
+        faultConditionSummary = "Forces Accelerator Pedal to 100% (APP1 4.20V / APP2 2.10V)",
+        expectedEcuResponse = "MIL ON • Triggers APP plausibility cut & high-idle limp safety mode"
     ),
     P0500_VSS_MALFUNCTION(
         code = "P0500",
@@ -213,13 +190,13 @@ object ObdFaultCatalog {
         }
         val fuelCut = activeFaults.any {
             it == ObdFaultCode.P0088_RAIL_TOO_HIGH ||
-                it == ObdFaultCode.P0238_BOOST_HIGH ||
+                it == ObdFaultCode.P0123_APP_HIGH ||
                 it == ObdFaultCode.P0335_CRANK_SIGNAL_LOSS
         }
         val egrOff = activeFaults.any {
-            it == ObdFaultCode.P0102_MAF_LOW ||
-                it == ObdFaultCode.P0103_MAF_HIGH ||
-                it == ObdFaultCode.P0237_BOOST_LOW
+            it == ObdFaultCode.P0117_ECT_CIRCUIT_LOW ||
+                it == ObdFaultCode.P0118_ECT_CIRCUIT_HIGH ||
+                it == ObdFaultCode.P0122_APP_LOW
         }
 
         val codes = activeFaults.joinToString(", ") { it.code }

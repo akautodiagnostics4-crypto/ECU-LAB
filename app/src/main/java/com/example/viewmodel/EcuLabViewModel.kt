@@ -70,7 +70,7 @@ enum class AccentColorTheme(val label: String) {
 data class EcuControlUiState(
     val bootStage: BootStage = BootStage.LogoSplash,
     val currentRoute: AppRoute = AppRoute.Home,
-    val selectedCategory: VehicleCategoryType = VehicleCategoryType.LCV,
+    val selectedCategory: VehicleCategoryType = VehicleCategoryType.ALL,
     val selectedBrandFilter: String = "ALL",
     val vehicleSearchQuery: String = "",
     val selectedVehicle: VehicleModel = VehicleCatalog.allVehicles.first(),
@@ -90,9 +90,8 @@ data class EcuControlUiState(
     val ectTemp: Int = 85,                                   // -10 to 120 °C
     val vehicleSpeed: Int = 40,                              // 0 to 160 km/h
     val accelerator: Int = 0,                                // 0 to 100 %
-    val boostMapKpa: Int = 130,                              // 100 to 300 kPa
-    val mafGramsSec: Int = 35,                               // 0 to 500 g/s
     val camSyncEnabled: Boolean = VehicleCatalog.allVehicles.first().defaultCamSync,
+    val camPolarityInverted: Boolean = false,
     val injectorPulseEnabled: Boolean = true,
     val accentTheme: AccentColorTheme = AccentColorTheme.CyberBlue,
     val activeObdFaults: Set<ObdFaultCode> = emptySet(),
@@ -121,12 +120,6 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
 
         const val ACCEL_MIN = 0
         const val ACCEL_MAX = 100
-
-        const val MAP_MIN = 100
-        const val MAP_MAX = 300
-
-        const val MAF_MIN = 0
-        const val MAF_MAX = 500
     }
 
     private val database: EcuLabDatabase = Room.databaseBuilder(
@@ -223,6 +216,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
         bluetoothController.syncBenchStateOnConnect(
             arduinoVehId = s.selectedVehicle.arduinoVehId,
             camSyncEnabled = s.camSyncEnabled,
+            camPolarityInverted = s.camPolarityInverted,
             rpm = s.rpm,
             frpBar = s.railPressure,
             ectCelsius = s.ectTemp,
@@ -265,7 +259,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun openEcuStimulation() {
-        navigateTo(AppRoute.EcuCategories)
+        navigateTo(AppRoute.CategoryVehicles)
     }
 
     fun openControlDeckDirect() {
@@ -287,11 +281,12 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update {
             it.copy(
                 selectedCategory = category,
-                selectedBrandFilter = "ALL",
-                vehicleSearchQuery = ""
+                selectedBrandFilter = "ALL"
             )
         }
-        navigateTo(AppRoute.CategoryVehicles)
+        if (_uiState.value.currentRoute != AppRoute.CategoryVehicles) {
+            navigateTo(AppRoute.CategoryVehicles)
+        }
     }
 
     fun selectBrandFilter(brand: String) {
@@ -311,15 +306,12 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update {
             it.copy(
                 selectedVehicle = vehicle,
-                selectedBrandFilter = vehicle.brand,
                 selectedCrankingMode = CrankingModePreset.MODE_2,
                 rpm = nextRpm,
                 railPressure = nextRail,
                 ectTemp = nextEct,
                 vehicleSpeed = nextSpeed,
                 accelerator = vehicle.defaultAccel.coerceIn(ACCEL_MIN, ACCEL_MAX),
-                boostMapKpa = vehicle.defaultBoostMap.coerceIn(MAP_MIN, MAP_MAX),
-                mafGramsSec = vehicle.defaultMaf.coerceIn(MAF_MIN, MAF_MAX),
                 camSyncEnabled = vehicle.defaultCamSync,
                 injectorPulseEnabled = vehicle.defaultInjectorPulse,
                 activeObdFaults = emptySet()
@@ -441,8 +433,6 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
                 ectTemp = v.defaultEct.coerceIn(ECT_MIN, ECT_MAX),
                 vehicleSpeed = v.defaultSpeed.coerceIn(SPEED_MIN, SPEED_MAX),
                 accelerator = v.defaultAccel.coerceIn(ACCEL_MIN, ACCEL_MAX),
-                boostMapKpa = v.defaultBoostMap.coerceIn(MAP_MIN, MAP_MAX),
-                mafGramsSec = v.defaultMaf.coerceIn(MAF_MIN, MAF_MAX),
                 camSyncEnabled = v.defaultCamSync,
                 obdFaultEventLog = (listOf("ALL DTC CLEARED — MIL OFF") + it.obdFaultEventLog).take(12),
                 statusBannerMessage = "All OBD-II DTCs Cleared — Baseline Restored"
@@ -485,14 +475,6 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
                 ecuPickedSensors = picked,
                 vehicleSpeed = (sensorVal ?: state.vehicleSpeed).coerceIn(SPEED_MIN, SPEED_MAX)
             )
-            StimulableSensor.BOOST_PRESSURE -> state.copy(
-                ecuPickedSensors = picked,
-                boostMapKpa = (sensorVal ?: state.boostMapKpa).coerceIn(MAP_MIN, MAP_MAX)
-            )
-            StimulableSensor.AIR_MASS -> state.copy(
-                ecuPickedSensors = picked,
-                mafGramsSec = (sensorVal ?: state.mafGramsSec).coerceIn(MAF_MIN, MAF_MAX)
-            )
             null -> state.copy(
                 ecuPickedSensors = picked,
                 rpm = nextRpm,
@@ -519,12 +501,6 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
             )
             StimulableSensor.VEHICLE_SPEED -> state.copy(
                 vehicleSpeed = v.defaultSpeed.coerceIn(SPEED_MIN, SPEED_MAX)
-            )
-            StimulableSensor.BOOST_PRESSURE -> state.copy(
-                boostMapKpa = v.defaultBoostMap.coerceIn(MAP_MIN, MAP_MAX)
-            )
-            StimulableSensor.AIR_MASS -> state.copy(
-                mafGramsSec = v.defaultMaf.coerceIn(MAF_MIN, MAF_MAX)
             )
             null -> state.copy(
                 rpm = if (fault.simulatedRpmOverride != null) v.defaultRpm.coerceIn(RPM_MIN, RPM_MAX) else state.rpm,
@@ -564,8 +540,6 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
             StimulableSensor.ACCELERATOR -> updateAccelerator(newVal, immediate)
             StimulableSensor.COOLANT_TEMP -> updateEctTemp(newVal, immediate)
             StimulableSensor.VEHICLE_SPEED -> updateVehicleSpeed(newVal, immediate)
-            StimulableSensor.BOOST_PRESSURE -> updateBoostMap(newVal, immediate)
-            StimulableSensor.AIR_MASS -> updateMaf(newVal, immediate)
         }
     }
 
@@ -576,8 +550,6 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
             StimulableSensor.ACCELERATOR -> s.accelerator
             StimulableSensor.COOLANT_TEMP -> s.ectTemp
             StimulableSensor.VEHICLE_SPEED -> s.vehicleSpeed
-            StimulableSensor.BOOST_PRESSURE -> s.boostMapKpa
-            StimulableSensor.AIR_MASS -> s.mafGramsSec
         }
     }
 
@@ -664,42 +636,24 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun updateBoostMap(newMapKpa: Int, immediate: Boolean = false) {
-        val clamped = newMapKpa.coerceIn(MAP_MIN, MAP_MAX)
-        _uiState.update { it.copy(boostMapKpa = clamped) }
-        if (_uiState.value.isSignalRunning || _uiState.value.isSensorStimulationRunning) {
-            val mode = bluetoothController.packetMode.value
-            if (mode == SerialPacketMode.ArduinoColonCommands || mode == SerialPacketMode.KeyValueCommands) {
-                bluetoothController.sendMapCommand(clamped, immediate = immediate)
-            } else if (_uiState.value.isSensorStimulationRunning) {
-                transmitSensorOnlyFrame()
-            } else {
-                transmitEcuFrame()
-            }
-        }
-    }
-
-    fun updateMaf(newMaf: Int, immediate: Boolean = false) {
-        val clamped = newMaf.coerceIn(MAF_MIN, MAF_MAX)
-        _uiState.update { it.copy(mafGramsSec = clamped) }
-        if (_uiState.value.isSignalRunning || _uiState.value.isSensorStimulationRunning) {
-            val mode = bluetoothController.packetMode.value
-            if (mode == SerialPacketMode.ArduinoColonCommands || mode == SerialPacketMode.KeyValueCommands) {
-                bluetoothController.sendMafCommand(clamped, immediate = immediate)
-            } else if (_uiState.value.isSensorStimulationRunning) {
-                transmitSensorOnlyFrame()
-            } else {
-                transmitEcuFrame()
-            }
-        }
-    }
-
     fun toggleCamSync(enabled: Boolean) {
         _uiState.update { it.copy(camSyncEnabled = enabled) }
         if (bluetoothController.connectionState.value is BtConnectionState.Connected) {
             val mode = bluetoothController.packetMode.value
             if (mode == SerialPacketMode.ArduinoColonCommands || mode == SerialPacketMode.KeyValueCommands) {
                 bluetoothController.sendCamSyncCommand(enabled)
+            } else if (_uiState.value.isSignalRunning) {
+                transmitEcuFrame()
+            }
+        }
+    }
+
+    fun setCamPolarityInverted(inverted: Boolean) {
+        _uiState.update { it.copy(camPolarityInverted = inverted) }
+        if (bluetoothController.connectionState.value is BtConnectionState.Connected) {
+            val mode = bluetoothController.packetMode.value
+            if (mode == SerialPacketMode.ArduinoColonCommands || mode == SerialPacketMode.KeyValueCommands) {
+                bluetoothController.sendCamPolarityCommand(inverted)
             } else if (_uiState.value.isSignalRunning) {
                 transmitEcuFrame()
             }
@@ -782,8 +736,8 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /**
-     * RESET (0): Stops output, zeros RPM, FRP, VSS, and sensors, clears DTCs,
-     * and sends STOP\n, RPM:0\n, FRP:0\n, VSS:0\n when connected.
+     * RESET (0): Stops output, zeros RPM, FRP, VSS, and APP, resets Cam Polarity to Normal,
+     * clears DTCs, and sends STOP\n, RPM:0\n, FRP:0\n, VSS:0\n, APP:0\n, CAMINV:0\n when connected.
      */
     fun resetAllValuesToZero() {
         val hadDtcs = _uiState.value.activeObdFaults.isNotEmpty()
@@ -794,8 +748,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
                 ectTemp = 0,
                 vehicleSpeed = 0,
                 accelerator = 0,
-                boostMapKpa = 0,
-                mafGramsSec = 0,
+                camPolarityInverted = false,
                 activeObdFaults = emptySet(),
                 isSignalRunning = false,
                 isSensorStimulationRunning = false,
@@ -822,9 +775,8 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
             ectCelsius = if (StimulableSensor.COOLANT_TEMP in picked) s.ectTemp else s.selectedVehicle.defaultEct,
             speedKmh = if (StimulableSensor.VEHICLE_SPEED in picked) s.vehicleSpeed else 0,
             accelPercent = if (StimulableSensor.ACCELERATOR in picked) s.accelerator else 0,
-            boostMapKpa = if (StimulableSensor.BOOST_PRESSURE in picked) s.boostMapKpa else 100,
-            mafGramsSec = if (StimulableSensor.AIR_MASS in picked) s.mafGramsSec else 0,
             camSyncEnabled = s.camSyncEnabled,
+            camPolarityInverted = s.camPolarityInverted,
             injectorPulseEnabled = s.injectorPulseEnabled,
             isRunning = s.isSignalRunning
         )
@@ -838,8 +790,6 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
             accelPercent = s.accelerator,
             ectCelsius = s.ectTemp,
             speedKmh = s.vehicleSpeed,
-            boostMapKpa = s.boostMapKpa,
-            mafGramsSec = s.mafGramsSec,
             isRunning = s.isSensorStimulationRunning
         )
     }
@@ -876,9 +826,8 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
                     ectTemp = s.ectTemp,
                     vehicleSpeed = s.vehicleSpeed,
                     accelerator = s.accelerator,
-                    boostMapKpa = s.boostMapKpa,
-                    mafGramsSec = s.mafGramsSec,
                     camSyncEnabled = s.camSyncEnabled,
+                    camPolarityInverted = s.camPolarityInverted,
                     injectorPulseEnabled = s.injectorPulseEnabled
                 )
             )
@@ -903,9 +852,8 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
                 ectTemp = preset.ectTemp.coerceIn(ECT_MIN, ECT_MAX),
                 vehicleSpeed = preset.vehicleSpeed.coerceIn(SPEED_MIN, SPEED_MAX),
                 accelerator = preset.accelerator.coerceIn(ACCEL_MIN, ACCEL_MAX),
-                boostMapKpa = preset.boostMapKpa.coerceIn(MAP_MIN, MAP_MAX),
-                mafGramsSec = preset.mafGramsSec.coerceIn(MAF_MIN, MAF_MAX),
                 camSyncEnabled = preset.camSyncEnabled,
+                camPolarityInverted = preset.camPolarityInverted,
                 injectorPulseEnabled = preset.injectorPulseEnabled,
                 currentRoute = AppRoute.EcuControlDeck,
                 statusBannerMessage = "Loaded preset: ${preset.presetName}"
@@ -913,6 +861,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
         }
         if (bluetoothController.connectionState.value is BtConnectionState.Connected) {
             bluetoothController.sendVehicleSelectCommand(vehicle.arduinoVehId)
+            bluetoothController.sendCamPolarityCommand(preset.camPolarityInverted)
         }
     }
 
