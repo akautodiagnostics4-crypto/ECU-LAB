@@ -1108,6 +1108,10 @@ object VehicleCatalog {
         return allVehicles.filter { it.category.equals(category.title, ignoreCase = true) }
     }
 
+    fun countForCategory(category: VehicleCategoryType): Int {
+        return vehiclesForCategory(category).size
+    }
+
     fun brandsForCategory(category: VehicleCategoryType): List<String> {
         return vehiclesForCategory(category)
             .map { it.brand }
@@ -1120,6 +1124,29 @@ object VehicleCatalog {
             return inCategory
         }
         return inCategory.filter { it.brand.equals(brand, ignoreCase = true) }
+    }
+
+    fun searchVehicles(
+        category: VehicleCategoryType,
+        brand: String?,
+        query: String
+    ): List<VehicleModel> {
+        val base = vehiclesForCategoryAndBrand(category, brand)
+        val q = query.trim()
+        if (q.isEmpty()) return base
+        val vehPrefixStripped = q.removePrefix("VEH:").removePrefix("veh:").trim()
+        return base.filter { vehicle ->
+            vehicle.modelName.contains(q, ignoreCase = true) ||
+                vehicle.brand.contains(q, ignoreCase = true) ||
+                vehicle.ecuSystem.contains(q, ignoreCase = true) ||
+                vehicle.crankPattern.contains(q, ignoreCase = true) ||
+                vehicle.displayCategoryLabel.contains(q, ignoreCase = true) ||
+                vehicle.category.contains(q, ignoreCase = true) ||
+                "VEH:${vehicle.arduinoVehId}".contains(q, ignoreCase = true) ||
+                (vehPrefixStripped.isNotEmpty() &&
+                    vehPrefixStripped.all { it.isDigit() } &&
+                    vehicle.arduinoVehId.toString() == vehPrefixStripped)
+        }
     }
 
     fun findById(id: String): VehicleModel {

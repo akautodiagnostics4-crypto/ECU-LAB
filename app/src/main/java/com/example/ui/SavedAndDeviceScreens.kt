@@ -28,10 +28,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.BluetoothSearching
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.BluetoothConnected
 import androidx.compose.material.icons.filled.BluetoothDisabled
-import androidx.compose.material.icons.filled.BluetoothSearching
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Email
@@ -443,7 +443,7 @@ fun DeviceScreen(
                                         is BtConnectionState.Connected -> Icons.Default.BluetoothConnected
                                         is BtConnectionState.Scanning,
                                         is BtConnectionState.Pairing,
-                                        is BtConnectionState.Connecting -> Icons.Default.BluetoothSearching
+                                        is BtConnectionState.Connecting -> Icons.AutoMirrored.Filled.BluetoothSearching
                                         else -> Icons.Default.BluetoothDisabled
                                     },
                                     contentDescription = null,

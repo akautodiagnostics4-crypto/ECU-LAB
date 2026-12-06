@@ -19,10 +19,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoMode
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeveloperBoard
@@ -33,15 +35,18 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -69,6 +74,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.bluetooth.BtConnectionState
+import com.example.data.BenchSequenceType
 import com.example.data.ObdFaultCode
 import com.example.data.StimulableSensor
 import com.example.ui.theme.BorderSubtle
@@ -136,7 +142,12 @@ fun EcuControlDeckScreen(
     onTapSavePreset: () -> Unit,
     onSavePresetConfirm: (String) -> Unit,
     onDismissSaveDialog: () -> Unit,
-    onOpenPinout: () -> Unit = {}
+    onOpenPinout: () -> Unit = {},
+    isFavorite: Boolean = false,
+    onToggleFavorite: () -> Unit = {},
+    onToggleScopeExpand: () -> Unit = {},
+    onStartOrStopSequence: (BenchSequenceType) -> Unit = {},
+    onCancelSequence: () -> Unit = {}
 ) {
     val isRunning = uiState.isSignalRunning
     val frpVoltageText = StimulableSensor.frpVoltageString(uiState.railPressure)
@@ -292,31 +303,57 @@ fun EcuControlDeckScreen(
                                 )
                             }
 
-                            Column(
-                                modifier = Modifier
-                                    .height(48.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(RecessedWell)
-                                    .border(1.dp, CyanGlow.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
-                                    .clickable { onSwitchVehicle() }
-                                    .padding(horizontal = 10.dp)
-                                    .testTag("switch_vehicle_button"),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.SwapHoriz,
-                                    contentDescription = "Switch Vehicle",
-                                    tint = CyanGlow,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = "SWITCH",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = CyanGlow,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 9.sp
-                                )
+                                IconButton(
+                                    onClick = onToggleFavorite,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(RecessedWell)
+                                        .border(
+                                            1.dp,
+                                            if (isFavorite) GoldAccent.copy(alpha = 0.75f) else BorderSubtle,
+                                            RoundedCornerShape(10.dp)
+                                        )
+                                        .testTag("control_deck_favorite_button")
+                                ) {
+                                    Icon(
+                                        imageVector = if (isFavorite) Icons.Default.Star else Icons.Outlined.StarBorder,
+                                        contentDescription = if (isFavorite) "Unpin Vehicle" else "Pin Vehicle",
+                                        tint = if (isFavorite) GoldAccent else TextSecondary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+
+                                Column(
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(RecessedWell)
+                                        .border(1.dp, CyanGlow.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                                        .clickable { onSwitchVehicle() }
+                                        .padding(horizontal = 10.dp)
+                                        .testTag("switch_vehicle_button"),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.SwapHoriz,
+                                        contentDescription = "Switch Vehicle",
+                                        tint = CyanGlow,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "SWITCH",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = CyanGlow,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 9.sp
+                                    )
+                                }
                             }
                         }
 
@@ -395,6 +432,21 @@ fun EcuControlDeckScreen(
                     }
                 }
 
+                // Live Dual-Channel Crank/Cam Oscilloscope Visualizer
+                item {
+                    LiveSignalScopeCard(
+                        vehicle = uiState.selectedVehicle,
+                        rpm = uiState.rpm,
+                        railPressure = uiState.railPressure,
+                        accelerator = uiState.accelerator,
+                        camSyncEnabled = uiState.camSyncEnabled,
+                        camPolarityInverted = uiState.camPolarityInverted,
+                        isRunning = isRunning,
+                        isExpanded = uiState.isScopeExpanded,
+                        onToggleExpand = onToggleScopeExpand
+                    )
+                }
+
                 // CRANKING MODES Header
                 item {
                     Text(
@@ -448,6 +500,17 @@ fun EcuControlDeckScreen(
                             )
                         }
                     }
+                }
+
+                // Automated Bench Test Sweep Sequences
+                item {
+                    AutoBenchSequenceSection(
+                        activeSequence = uiState.activeBenchSequence,
+                        sequenceProgress = uiState.sequenceProgress,
+                        sequenceStatusLabel = uiState.sequenceStatusLabel,
+                        onStartOrStopSequence = onStartOrStopSequence,
+                        onCancelSequence = onCancelSequence
+                    )
                 }
 
                 // Engine RPM Slider (0 - 4500 RPM)
@@ -892,6 +955,17 @@ fun SensorStimulationScreen(
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                item {
+                    SensorVoltageTraceCard(
+                        tickedSensors = tickedSensors,
+                        railPressure = uiState.railPressure,
+                        accelerator = uiState.accelerator,
+                        ectTemp = uiState.ectTemp,
+                        vehicleSpeed = uiState.vehicleSpeed,
+                        isRunning = isRunning
+                    )
+                }
+
                 items(StimulableSensor.entries, key = { it.id }) { sensor ->
                     val isTicked = sensor in tickedSensors
                     val currentVal = sensorValueFromState(uiState, sensor)
@@ -987,6 +1061,168 @@ private fun CrankingModeCard(
                     contentDescription = "${mode.title} Selected",
                     tint = SignalGreen,
                     modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AutoBenchSequenceSection(
+    activeSequence: BenchSequenceType?,
+    sequenceProgress: Float,
+    sequenceStatusLabel: String,
+    onStartOrStopSequence: (BenchSequenceType) -> Unit,
+    onCancelSequence: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .brushedMetalPanel(
+                cornerRadius = 14.dp,
+                borderColor = if (activeSequence != null) SignalGreen.copy(alpha = 0.75f) else BorderSubtle
+            )
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .testTag("auto_bench_sequences_section"),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.AutoMode,
+                    contentDescription = "Auto Bench Sequences",
+                    tint = if (activeSequence != null) SignalGreen else GoldAccent,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "AUTO BENCH SEQUENCES",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = GoldAccent,
+                    letterSpacing = 1.1.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            if (activeSequence != null) {
+                Text(
+                    text = "RUNNING",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SignalGreen,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            items(BenchSequenceType.entries, key = { it.id }) { sequence ->
+                val isActive = activeSequence == sequence
+                Column(
+                    modifier = Modifier
+                        .width(156.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (isActive) SignalGreenBg else RecessedWell)
+                        .border(
+                            width = if (isActive) 1.4.dp else 1.dp,
+                            color = if (isActive) SignalGreen else BorderSubtle,
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                        .clickable { onStartOrStopSequence(sequence) }
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                        .testTag("bench_sequence_${sequence.id}"),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = sequence.title,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (isActive) SignalGreen else TextWhite,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = if (isActive) Icons.Default.Stop else Icons.Default.PlayArrow,
+                            contentDescription = if (isActive) "Stop ${sequence.title}" else "Run ${sequence.title}",
+                            tint = if (isActive) StopRed else CyanGlow,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Text(
+                        text = sequence.summary,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
+                        fontSize = 9.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        AnimatedVisibility(visible = activeSequence != null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(DeepObsidian)
+                    .border(1.dp, SignalGreen.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = sequenceStatusLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TealReadout,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(StopRed.copy(alpha = 0.16f))
+                            .border(1.dp, StopRed.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
+                            .clickable { onCancelSequence() }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .testTag("cancel_bench_sequence_button")
+                    ) {
+                        Text(
+                            text = "STOP SWEEP",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = StopRed,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.sp
+                        )
+                    }
+                }
+
+                LinearProgressIndicator(
+                    progress = { sequenceProgress.coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp)),
+                    color = SignalGreen,
+                    trackColor = RecessedWell
                 )
             }
         }

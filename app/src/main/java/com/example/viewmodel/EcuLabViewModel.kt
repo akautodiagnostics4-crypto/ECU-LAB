@@ -8,6 +8,8 @@ import com.example.bluetooth.BtConnectionState
 import com.example.bluetooth.BtDeviceItem
 import com.example.bluetooth.Hc05BluetoothController
 import com.example.bluetooth.SerialPacketMode
+import com.example.data.BenchPreferencesStore
+import com.example.data.BenchSequenceType
 import com.example.data.EcuLabDatabase
 import com.example.data.EcuPresetEntity
 import com.example.data.EcuPresetRepository
@@ -19,6 +21,7 @@ import com.example.data.StimulationHistoryRepository
 import com.example.data.VehicleCatalog
 import com.example.data.VehicleCategoryType
 import com.example.data.VehicleModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -26,7 +29,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 enum class BootStage {
     LogoSplash,
@@ -100,7 +105,13 @@ data class EcuControlUiState(
     val showSaveDialog: Boolean = false,
     val showBtQuickSheet: Boolean = false,
     val showBtConnectFirstDialog: Boolean = false,
-    val statusBannerMessage: String? = null
+    val statusBannerMessage: String? = null,
+    val favoriteVehicleIds: List<String> = emptyList(),
+    val recentVehicleIds: List<String> = emptyList(),
+    val activeBenchSequence: BenchSequenceType? = null,
+    val sequenceProgress: Float = 0f,
+    val sequenceStatusLabel: String = "",
+    val isScopeExpanded: Boolean = true
 )
 
 class EcuLabViewModel(application: Application) : AndroidViewModel(application) {
@@ -130,9 +141,15 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
 
     private val repository = EcuPresetRepository(database.ecuPresetDao())
     private val historyRepository = StimulationHistoryRepository(database.stimulationHistoryDao())
+    private val benchPrefs = BenchPreferencesStore(application)
     val bluetoothController = Hc05BluetoothController(application)
 
-    private val _uiState = MutableStateFlow(EcuControlUiState())
+    private val _uiState = MutableStateFlow(
+        EcuControlUiState(
+            favoriteVehicleIds = benchPrefs.loadFavoriteIds(),
+            recentVehicleIds = benchPrefs.loadRecentIds()
+        )
+    )
     val uiState: StateFlow<EcuControlUiState> = _uiState.asStateFlow()
 
     val savedPresets: StateFlow<List<EcuPresetEntity>> = repository.allPresets.stateIn(
@@ -159,6 +176,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
     val lastArduinoAck: StateFlow<String?> = bluetoothController.lastArduinoAck
 
     private val routeHistory = ArrayDeque<AppRoute>()
+    private var benchSequenceJob: Job? = null
 
     init {
         runBootSequence()
@@ -195,6 +213,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
                 if (!wasConnected && isNowConnected) {
                     syncCurrentStateToArduino()
                 } else if (wasConnected && !isNowConnected) {
+                    cancelBenchSequenceInternal(bannerMessage = null)
                     val hadRunning = _uiState.value.isSignalRunning || _uiState.value.isSensorStimulationRunning
                     if (hadRunning) {
                         _uiState.update {
@@ -259,7 +278,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun openEcuStimulation() {
-        navigateTo(AppRoute.CategoryVehicles)
+        navigateTo(AppRoute.EcuCategories)
     }
 
     fun openControlDeckDirect() {
@@ -267,6 +286,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun openSensorStimulation() {
+        cancelBenchSequenceInternal(bannerMessage = null)
         if (_uiState.value.isSignalRunning) {
             stopEcuStimulationInternal()
         }
@@ -298,6 +318,8 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun selectVehicle(vehicle: VehicleModel) {
+        cancelBenchSequenceInternal(bannerMessage = null)
+        val nextRecentIds = benchPrefs.recordRecentId(vehicle.id)
         val nextRpm = vehicle.defaultRpm.coerceIn(RPM_MIN, RPM_MAX)
         val nextRail = vehicle.defaultRail.coerceIn(RAIL_MIN, RAIL_MAX)
         val nextEct = vehicle.defaultEct.coerceIn(ECT_MIN, ECT_MAX)
@@ -314,7 +336,8 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
                 accelerator = vehicle.defaultAccel.coerceIn(ACCEL_MIN, ACCEL_MAX),
                 camSyncEnabled = vehicle.defaultCamSync,
                 injectorPulseEnabled = vehicle.defaultInjectorPulse,
-                activeObdFaults = emptySet()
+                activeObdFaults = emptySet(),
+                recentVehicleIds = nextRecentIds
             )
         }
 
@@ -326,7 +349,24 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
         navigateTo(AppRoute.EcuControlDeck)
     }
 
+    fun toggleFavoriteVehicle(vehicleId: String) {
+        val nextFavorites = benchPrefs.toggleFavoriteId(vehicleId)
+        val isPinned = vehicleId in nextFavorites
+        val modelName = VehicleCatalog.findById(vehicleId).modelName
+        _uiState.update {
+            it.copy(
+                favoriteVehicleIds = nextFavorites,
+                statusBannerMessage = if (isPinned) "Pinned $modelName to Home" else "Unpinned $modelName"
+            )
+        }
+    }
+
+    fun toggleScopeExpanded() {
+        _uiState.update { it.copy(isScopeExpanded = !it.isScopeExpanded) }
+    }
+
     fun selectCrankingMode(mode: CrankingModePreset) {
+        cancelBenchSequenceInternal(bannerMessage = null)
         val nextRpm = if (mode == CrankingModePreset.CUSTOM) _uiState.value.rpm else mode.rpm.coerceIn(RPM_MIN, RPM_MAX)
         val nextRail = if (mode == CrankingModePreset.CUSTOM) _uiState.value.railPressure else mode.railBar.coerceIn(RAIL_MIN, RAIL_MAX)
 
@@ -554,6 +594,11 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun updateAccelerator(newAccel: Int, immediate: Boolean = false) {
+        cancelBenchSequenceInternal(bannerMessage = null)
+        applyAcceleratorInternal(newAccel, immediate)
+    }
+
+    private fun applyAcceleratorInternal(newAccel: Int, immediate: Boolean) {
         val clamped = newAccel.coerceIn(ACCEL_MIN, ACCEL_MAX)
         _uiState.update { it.copy(accelerator = clamped) }
         if (_uiState.value.isSignalRunning || _uiState.value.isSensorStimulationRunning) {
@@ -569,6 +614,11 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun updateRpm(newRpm: Int, immediate: Boolean = false) {
+        cancelBenchSequenceInternal(bannerMessage = null)
+        applyRpmInternal(newRpm, immediate)
+    }
+
+    private fun applyRpmInternal(newRpm: Int, immediate: Boolean) {
         val clamped = newRpm.coerceIn(RPM_MIN, RPM_MAX)
         _uiState.update {
             it.copy(
@@ -587,6 +637,11 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun updateRailPressure(newRail: Int, immediate: Boolean = false) {
+        cancelBenchSequenceInternal(bannerMessage = null)
+        applyRailPressureInternal(newRail, immediate)
+    }
+
+    private fun applyRailPressureInternal(newRail: Int, immediate: Boolean) {
         val clamped = newRail.coerceIn(RAIL_MIN, RAIL_MAX)
         _uiState.update {
             it.copy(
@@ -667,6 +722,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
      */
     fun toggleEcuStartStop() {
         if (bluetoothController.connectionState.value !is BtConnectionState.Connected) {
+            cancelBenchSequenceInternal(bannerMessage = null)
             _uiState.update {
                 it.copy(
                     isSignalRunning = false,
@@ -678,6 +734,9 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         val nextRunning = !_uiState.value.isSignalRunning
+        if (!nextRunning) {
+            cancelBenchSequenceInternal(bannerMessage = null)
+        }
         _uiState.update {
             it.copy(
                 isSignalRunning = nextRunning,
@@ -694,9 +753,144 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun stopEcuStimulationInternal() {
+        cancelBenchSequenceInternal(bannerMessage = null)
         _uiState.update { it.copy(isSignalRunning = false) }
         if (bluetoothController.connectionState.value is BtConnectionState.Connected) {
             bluetoothController.sendStopCommand()
+        }
+    }
+
+    fun startOrStopBenchSequence(sequence: BenchSequenceType) {
+        if (_uiState.value.activeBenchSequence == sequence) {
+            cancelBenchSequenceInternal(bannerMessage = "${sequence.title} stopped")
+            return
+        }
+
+        if (bluetoothController.connectionState.value !is BtConnectionState.Connected) {
+            _uiState.update {
+                it.copy(
+                    showBtConnectFirstDialog = true,
+                    statusBannerMessage = "Connect Bluetooth first"
+                )
+            }
+            return
+        }
+
+        cancelBenchSequenceInternal(bannerMessage = null)
+
+        val picked = _uiState.value.ecuPickedSensors.toMutableSet()
+        if (sequence == BenchSequenceType.PEDAL_RAIL_RAMP) {
+            picked.add(StimulableSensor.ACCELERATOR)
+            picked.add(StimulableSensor.RAIL_PRESSURE)
+        } else {
+            picked.add(StimulableSensor.RAIL_PRESSURE)
+        }
+
+        val wasRunning = _uiState.value.isSignalRunning
+        _uiState.update {
+            it.copy(
+                isSignalRunning = true,
+                isSensorStimulationRunning = false,
+                ecuPickedSensors = picked,
+                selectedCrankingMode = CrankingModePreset.CUSTOM,
+                activeBenchSequence = sequence,
+                sequenceProgress = 0f,
+                sequenceStatusLabel = "Starting ${sequence.title}...",
+                statusBannerMessage = "Auto Sweep: ${sequence.title}"
+            )
+        }
+        if (!wasRunning) {
+            transmitEcuFrame()
+            recordEcuStimulationHistory()
+        }
+
+        benchSequenceJob = viewModelScope.launch {
+            val stepDelayMs = 250L
+            val totalSteps = (sequence.durationMs / stepDelayMs).toInt().coerceAtLeast(1)
+
+            for (step in 0..totalSteps) {
+                if (!isActive || bluetoothController.connectionState.value !is BtConnectionState.Connected) {
+                    cancelBenchSequenceInternal(bannerMessage = "Sequence stopped — Bluetooth disconnected")
+                    return@launch
+                }
+                val fraction = step.toFloat() / totalSteps.toFloat()
+                when (sequence) {
+                    BenchSequenceType.CRANK_TO_IDLE -> {
+                        val targetRpm = (300f + (850f - 300f) * fraction).roundToInt()
+                        val targetFrp = (250f + (380f - 250f) * fraction).roundToInt()
+                        applyRpmInternal(targetRpm, immediate = step == 0 || step == totalSteps)
+                        applyRailPressureInternal(targetFrp, immediate = step == 0 || step == totalSteps)
+                        _uiState.update {
+                            it.copy(
+                                sequenceProgress = fraction,
+                                sequenceStatusLabel = "Crank -> Idle • $targetRpm RPM • $targetFrp bar"
+                            )
+                        }
+                    }
+
+                    BenchSequenceType.RPM_LOAD_SWEEP -> {
+                        val tri = if (fraction <= 0.5f) fraction * 2f else (1f - fraction) * 2f
+                        val targetRpm = (700f + (3500f - 700f) * tri).roundToInt()
+                        val targetFrp = (350f + (1250f - 350f) * tri).roundToInt()
+                        applyRpmInternal(targetRpm, immediate = step == 0 || step == totalSteps)
+                        applyRailPressureInternal(targetFrp, immediate = step == 0 || step == totalSteps)
+                        _uiState.update {
+                            it.copy(
+                                sequenceProgress = fraction,
+                                sequenceStatusLabel = "Load Sweep • $targetRpm RPM • $targetFrp bar"
+                            )
+                        }
+                    }
+
+                    BenchSequenceType.PEDAL_RAIL_RAMP -> {
+                        val tri = if (fraction <= 0.5f) fraction * 2f else (1f - fraction) * 2f
+                        val targetApp = (90f * tri).roundToInt()
+                        val targetFrp = (350f + (1400f - 350f) * tri).roundToInt()
+                        val targetRpm = (750f + (2600f - 750f) * tri).roundToInt()
+                        applyAcceleratorInternal(targetApp, immediate = step == 0 || step == totalSteps)
+                        applyRailPressureInternal(targetFrp, immediate = step == 0 || step == totalSteps)
+                        applyRpmInternal(targetRpm, immediate = step == 0 || step == totalSteps)
+                        _uiState.update {
+                            it.copy(
+                                sequenceProgress = fraction,
+                                sequenceStatusLabel = "Pedal $targetApp% • FRP $targetFrp bar"
+                            )
+                        }
+                    }
+                }
+                if (step < totalSteps) {
+                    delay(stepDelayMs)
+                }
+            }
+
+            _uiState.update {
+                it.copy(
+                    activeBenchSequence = null,
+                    sequenceProgress = 0f,
+                    sequenceStatusLabel = "",
+                    statusBannerMessage = "${sequence.title} complete"
+                )
+            }
+            benchSequenceJob = null
+        }
+    }
+
+    fun cancelBenchSequence() {
+        cancelBenchSequenceInternal(bannerMessage = "Auto bench sequence stopped")
+    }
+
+    private fun cancelBenchSequenceInternal(bannerMessage: String?) {
+        benchSequenceJob?.cancel()
+        benchSequenceJob = null
+        if (_uiState.value.activeBenchSequence != null || _uiState.value.sequenceStatusLabel.isNotEmpty()) {
+            _uiState.update {
+                it.copy(
+                    activeBenchSequence = null,
+                    sequenceProgress = 0f,
+                    sequenceStatusLabel = "",
+                    statusBannerMessage = bannerMessage ?: it.statusBannerMessage
+                )
+            }
         }
     }
 
@@ -740,6 +934,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
      * clears DTCs, and sends STOP\n, RPM:0\n, FRP:0\n, VSS:0\n, APP:0\n, CAMINV:0\n when connected.
      */
     fun resetAllValuesToZero() {
+        cancelBenchSequenceInternal(bannerMessage = null)
         val hadDtcs = _uiState.value.activeObdFaults.isNotEmpty()
         _uiState.update {
             it.copy(
@@ -975,7 +1170,17 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun sendTestPing() {
+        if (bluetoothController.connectionState.value !is BtConnectionState.Connected) {
+            _uiState.update {
+                it.copy(
+                    showBtConnectFirstDialog = true,
+                    statusBannerMessage = "Connect Bluetooth first"
+                )
+            }
+            return
+        }
         bluetoothController.sendTestPing()
+        _uiState.update { it.copy(statusBannerMessage = "PING sent to bench unit") }
     }
 
     fun clearBtLogs() {

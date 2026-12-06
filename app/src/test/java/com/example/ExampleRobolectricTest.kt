@@ -4,12 +4,16 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.ArduinoPinCategory
+import com.example.data.BenchSequenceType
+import com.example.data.CrankWheelSpec
 import com.example.data.HardwarePinoutCatalog
 import com.example.data.ObdFaultCatalog
 import com.example.data.ObdFaultCode
 import com.example.data.StimulableSensor
 import com.example.data.VehicleCatalog
 import com.example.data.VehicleCategoryType
+import com.example.ui.isLightStudioVehicleDrawable
+import com.example.ui.vehiclePreviewDrawableOrNull
 import com.example.viewmodel.AppRoute
 import com.example.viewmodel.CrankingModePreset
 import com.example.viewmodel.EcuLabViewModel
@@ -385,18 +389,125 @@ class ExampleRobolectricTest {
         assertEquals(listOf(24, 29, 30), meterProfiles.map { it.arduinoVehId })
         assertTrue(meterProfiles.none { it.defaultCamSync })
 
-        // Navigation opens unified Vehicle Library directly on ALL tab and resets brand filter on category change
+        // Category counts, VEH ID search, and pattern search
+        assertEquals(55, VehicleCatalog.countForCategory(VehicleCategoryType.ALL))
+        assertEquals(13, VehicleCatalog.countForCategory(VehicleCategoryType.LCV))
+        assertEquals(29, VehicleCatalog.countForCategory(VehicleCategoryType.CAR_SUV))
+
+        val veh39Matches = VehicleCatalog.searchVehicles(VehicleCategoryType.ALL, "ALL", "VEH:39")
+        assertEquals(listOf("tata_intra_v30_v50", "tata_yodha"), veh39Matches.map { it.id })
+
+        val toothMatches = VehicleCatalog.searchVehicles(VehicleCategoryType.ECU_TRIGGER, "ALL", "36-2")
+        assertEquals(listOf("generic_36_2"), toothMatches.map { it.id })
+
+        // Navigation opens 2-column Category Grid first, then opens CategoryVehicles and steps back cleanly
         val app = ApplicationProvider.getApplicationContext<Application>()
         val vm = EcuLabViewModel(app)
         vm.openEcuStimulation()
-        assertEquals(AppRoute.CategoryVehicles, vm.uiState.value.currentRoute)
+        assertEquals(AppRoute.EcuCategories, vm.uiState.value.currentRoute)
         assertEquals(VehicleCategoryType.ALL, vm.uiState.value.selectedCategory)
+
+        vm.selectVehicleCategory(VehicleCategoryType.CAR_SUV)
+        assertEquals(AppRoute.CategoryVehicles, vm.uiState.value.currentRoute)
+        assertEquals(VehicleCategoryType.CAR_SUV, vm.uiState.value.selectedCategory)
+        assertEquals("ALL", vm.uiState.value.selectedBrandFilter)
 
         vm.selectBrandFilter("MAHINDRA")
         assertEquals("MAHINDRA", vm.uiState.value.selectedBrandFilter)
-        vm.selectVehicleCategory(VehicleCategoryType.CAR_SUV)
-        assertEquals(VehicleCategoryType.CAR_SUV, vm.uiState.value.selectedCategory)
+        vm.selectVehicleCategory(VehicleCategoryType.LCV)
+        assertEquals(VehicleCategoryType.LCV, vm.uiState.value.selectedCategory)
         assertEquals("ALL", vm.uiState.value.selectedBrandFilter)
+
+        assertTrue(vm.navigateBack())
+        assertEquals(AppRoute.EcuCategories, vm.uiState.value.currentRoute)
+    }
+
+    @Test
+    fun `all 17 uploaded vehicle studio photos map accurately to matching profiles`() {
+        assertEquals(R.drawable.vehicle_tata_ace_gold, vehiclePreviewDrawableOrNull(VehicleCatalog.findById("tata_ace_gold")))
+        assertEquals(R.drawable.vehicle_tata_yodha, vehiclePreviewDrawableOrNull(VehicleCatalog.findById("tata_yodha")))
+        assertEquals(R.drawable.vehicle_tata_407_709, vehiclePreviewDrawableOrNull(VehicleCatalog.findById("tata_407_gold")))
+        assertEquals(R.drawable.vehicle_tata_407_709, vehiclePreviewDrawableOrNull(VehicleCatalog.findById("bharatbenz_bs6_truck")))
+        assertEquals(R.drawable.vehicle_tata_aria, vehiclePreviewDrawableOrNull(VehicleCatalog.findById("tata_aria_safari_dicor")))
+        assertEquals(R.drawable.vehicle_mahindra_genio, vehiclePreviewDrawableOrNull(VehicleCatalog.findById("mahindra_genio_17c55")))
+        assertEquals(R.drawable.vehicle_force_traveller, vehiclePreviewDrawableOrNull(VehicleCatalog.findById("force_traveller")))
+        assertEquals(R.drawable.vehicle_mahindra_thar, vehiclePreviewDrawableOrNull(VehicleCatalog.findById("mahindra_old_scorpio_thar")))
+        assertEquals(R.drawable.vehicle_mahindra_scorpio, vehiclePreviewDrawableOrNull(VehicleCatalog.findById("mahindra_scorpio_mhawk")))
+        assertEquals(R.drawable.vehicle_mahindra_scorpio, vehiclePreviewDrawableOrNull(VehicleCatalog.findById("mahindra_scorpio_edc16c39")))
+        assertEquals(R.drawable.vehicle_mahindra_bolero_suv, vehiclePreviewDrawableOrNull(VehicleCatalog.findById("mahindra_bolero_camper")))
+        assertEquals(R.drawable.vehicle_mahindra_bolero_suv, vehiclePreviewDrawableOrNull(VehicleCatalog.findById("mahindra_xuv_bs6_md1")))
+        assertEquals(R.drawable.vehicle_mahindra_kuv100, vehiclePreviewDrawableOrNull(VehicleCatalog.findById("mahindra_kuv100_pc")))
+        assertEquals(R.drawable.vehicle_maruti_eeco, vehiclePreviewDrawableOrNull(VehicleCatalog.findById("maruti_eeco")))
+        assertEquals(R.drawable.vehicle_maruti_alto, vehiclePreviewDrawableOrNull(VehicleCatalog.findById("maruti_alto_3cy")))
+        assertEquals(R.drawable.vehicle_maruti_wagonr, vehiclePreviewDrawableOrNull(VehicleCatalog.findById("maruti_wagonr_4cy")))
+        assertEquals(R.drawable.vehicle_maruti_wagonr, vehiclePreviewDrawableOrNull(VehicleCatalog.findById("maruti_wagonr_pc")))
+        assertEquals(R.drawable.vehicle_maruti_swift, vehiclePreviewDrawableOrNull(VehicleCatalog.findById("maruti_swift_4cy")))
+        assertEquals(R.drawable.vehicle_maruti_omni, vehiclePreviewDrawableOrNull(VehicleCatalog.findById("maruti_omni_5")))
+        assertEquals(R.drawable.vehicle_hyundai_i20, vehiclePreviewDrawableOrNull(VehicleCatalog.findById("hyundai_i20_petrol")))
+        assertEquals(R.drawable.vehicle_hyundai_i20, vehiclePreviewDrawableOrNull(VehicleCatalog.findById("hyundai_i20_delphi_3_7")))
+        assertEquals(R.drawable.vehicle_hyundai_i20, vehiclePreviewDrawableOrNull(VehicleCatalog.findById("hyundai_i20_p3_crank")))
+        assertEquals(R.drawable.vehicle_hyundai_verna_santro, vehiclePreviewDrawableOrNull(VehicleCatalog.findById("hyundai_verna_fluidic")))
+        assertEquals(R.drawable.vehicle_hyundai_verna_santro, vehiclePreviewDrawableOrNull(VehicleCatalog.findById("hyundai_verna_840")))
+        assertEquals(R.drawable.vehicle_hyundai_verna_santro, vehiclePreviewDrawableOrNull(VehicleCatalog.findById("hyundai_verna_410")))
+        assertEquals(R.drawable.vehicle_hyundai_verna_santro, vehiclePreviewDrawableOrNull(VehicleCatalog.findById("hyundai_santro_kefico")))
+
+        assertTrue(isLightStudioVehicleDrawable(VehicleCatalog.findById("tata_ace_gold")))
+        assertTrue(isLightStudioVehicleDrawable(VehicleCatalog.findById("hyundai_verna_fluidic")))
+        assertTrue(isLightStudioVehicleDrawable(VehicleCatalog.findById("mahindra_xuv_bs6_md1")))
+        assertEquals(null, vehiclePreviewDrawableOrNull(VehicleCatalog.findById("generic_60_2")))
+    }
+
+    @Test
+    fun `workshop enhancements support crank cam waveform specs favorites recents and bench sweep safety gate`() {
+        val spec602Cam3 = CrankWheelSpec.fromPattern("60-2 + 3-Cam", camSyncEnabled = true)
+        assertEquals(60, spec602Cam3.totalTeeth)
+        assertEquals(2, spec602Cam3.missingTeeth)
+        assertEquals(3, spec602Cam3.camPulsesPerCycle)
+        assertFalse(spec602Cam3.isCrankOnly)
+
+        val specCrankOnly = CrankWheelSpec.fromPattern("60-2 Crank Only", camSyncEnabled = true)
+        assertEquals(0, specCrankOnly.camPulsesPerCycle)
+        assertTrue(specCrankOnly.isCrankOnly)
+
+        val spec361CamOff = CrankWheelSpec.fromPattern("36-1 + 1-Cam", camSyncEnabled = false)
+        assertEquals(36, spec361CamOff.totalTeeth)
+        assertEquals(1, spec361CamOff.missingTeeth)
+        assertEquals(0, spec361CamOff.camPulsesPerCycle)
+        assertTrue(spec361CamOff.isCrankOnly)
+
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = EcuLabViewModel(app)
+
+        // Pin / unpin favorites and verify persistence across ViewModel re-creation
+        vm.toggleFavoriteVehicle("mahindra_scorpio_mhawk")
+        assertTrue("mahindra_scorpio_mhawk" in vm.uiState.value.favoriteVehicleIds)
+        val vmReloaded = EcuLabViewModel(app)
+        assertTrue("mahindra_scorpio_mhawk" in vmReloaded.uiState.value.favoriteVehicleIds)
+        vmReloaded.toggleFavoriteVehicle("mahindra_scorpio_mhawk")
+        assertFalse("mahindra_scorpio_mhawk" in vmReloaded.uiState.value.favoriteVehicleIds)
+
+        // Selecting vehicles records recents at head of list
+        vm.selectVehicle(VehicleCatalog.findById("tata_ace_gold"))
+        vm.selectVehicle(VehicleCatalog.findById("maruti_swift_4cy"))
+        assertEquals("maruti_swift_4cy", vm.uiState.value.recentVehicleIds.first())
+        assertTrue("tata_ace_gold" in vm.uiState.value.recentVehicleIds)
+
+        // Scope expand/collapse toggle works cleanly
+        val initialScopeExpanded = vm.uiState.value.isScopeExpanded
+        vm.toggleScopeExpanded()
+        assertEquals(!initialScopeExpanded, vm.uiState.value.isScopeExpanded)
+
+        // Auto bench sequence and quick PING enforce "Connect Bluetooth first" safety gate
+        vm.startOrStopBenchSequence(BenchSequenceType.CRANK_TO_IDLE)
+        assertEquals(null, vm.uiState.value.activeBenchSequence)
+        assertTrue(vm.uiState.value.showBtConnectFirstDialog)
+        assertEquals("Connect Bluetooth first", vm.uiState.value.statusBannerMessage)
+
+        vm.dismissBtConnectFirstDialog()
+        vm.sendTestPing()
+        assertTrue(vm.uiState.value.showBtConnectFirstDialog)
+        assertEquals("Connect Bluetooth first", vm.uiState.value.statusBannerMessage)
     }
 }
+
 

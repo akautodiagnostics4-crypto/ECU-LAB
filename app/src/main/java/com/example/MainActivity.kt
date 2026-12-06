@@ -64,6 +64,7 @@ import com.example.ui.SavedPresetsScreen
 import com.example.ui.SensorStimulationScreen
 import com.example.ui.SettingsScreen
 import com.example.ui.StimulationHistoryScreen
+import com.example.ui.VehicleCategoriesScreen
 import com.example.ui.theme.CardDarkSurface
 import com.example.ui.theme.CardElevatedSurface
 import com.example.ui.theme.CyanGlow
@@ -158,15 +159,36 @@ fun AkEcuStimulatorApp(
                             AppRoute.Home -> {
                                 HomeScreen(
                                     btState = btState,
+                                    packetsSent = packetsSent,
+                                    packetsReceived = packetsReceived,
+                                    lastArduinoAck = lastArduinoAck,
+                                    favoriteVehicleIds = uiState.favoriteVehicleIds,
+                                    recentVehicleIds = uiState.recentVehicleIds,
                                     onTryAutoConnectBt = { viewModel.tryBluetoothAutoConnect() },
                                     onOpenBluetoothSheet = { viewModel.setShowBtQuickSheet(true) },
+                                    onSendQuickPing = { viewModel.sendTestPing() },
                                     onOpenSettings = { viewModel.navigateTo(AppRoute.Settings) },
                                     onSelectEcuStimulation = { viewModel.openEcuStimulation() },
-                                    onSelectSensorStimulation = { viewModel.openSensorStimulation() }
+                                    onSelectSensorStimulation = { viewModel.openSensorStimulation() },
+                                    onQuickSelectVehicle = { viewModel.selectVehicle(it) }
                                 )
                             }
 
-                            AppRoute.EcuCategories,
+                            AppRoute.EcuCategories -> {
+                                VehicleCategoriesScreen(
+                                    selectedVehicle = uiState.selectedVehicle,
+                                    searchQuery = uiState.vehicleSearchQuery,
+                                    btState = btState,
+                                    favoriteVehicleIds = uiState.favoriteVehicleIds.toSet(),
+                                    onBack = { viewModel.navigateBack() },
+                                    onOpenBluetoothSheet = { viewModel.setShowBtQuickSheet(true) },
+                                    onSelectCategory = { viewModel.selectVehicleCategory(it) },
+                                    onSearchQueryChange = { viewModel.updateVehicleSearchQuery(it) },
+                                    onSelectVehicle = { viewModel.selectVehicle(it) },
+                                    onToggleFavorite = { viewModel.toggleFavoriteVehicle(it.id) }
+                                )
+                            }
+
                             AppRoute.CategoryVehicles -> {
                                 CategoryVehiclesScreen(
                                     category = uiState.selectedCategory,
@@ -174,12 +196,13 @@ fun AkEcuStimulatorApp(
                                     searchQuery = uiState.vehicleSearchQuery,
                                     selectedVehicle = uiState.selectedVehicle,
                                     btState = btState,
+                                    favoriteVehicleIds = uiState.favoriteVehicleIds.toSet(),
                                     onBack = { viewModel.navigateBack() },
                                     onOpenBluetoothSheet = { viewModel.setShowBtQuickSheet(true) },
-                                    onSelectCategory = { viewModel.selectVehicleCategory(it) },
                                     onSelectBrandFilter = { viewModel.selectBrandFilter(it) },
                                     onSearchQueryChange = { viewModel.updateVehicleSearchQuery(it) },
-                                    onSelectVehicle = { viewModel.selectVehicle(it) }
+                                    onSelectVehicle = { viewModel.selectVehicle(it) },
+                                    onToggleFavorite = { viewModel.toggleFavoriteVehicle(it.id) }
                                 )
                             }
 
@@ -209,7 +232,12 @@ fun AkEcuStimulatorApp(
                                     onTapSavePreset = { viewModel.openSavePresetDialog() },
                                     onSavePresetConfirm = { viewModel.saveCurrentPreset(it) },
                                     onDismissSaveDialog = { viewModel.dismissSavePresetDialog() },
-                                    onOpenPinout = { viewModel.openHardwarePinout() }
+                                    onOpenPinout = { viewModel.openHardwarePinout() },
+                                    isFavorite = uiState.selectedVehicle.id in uiState.favoriteVehicleIds,
+                                    onToggleFavorite = { viewModel.toggleFavoriteVehicle(uiState.selectedVehicle.id) },
+                                    onToggleScopeExpand = { viewModel.toggleScopeExpanded() },
+                                    onStartOrStopSequence = { viewModel.startOrStopBenchSequence(it) },
+                                    onCancelSequence = { viewModel.cancelBenchSequence() }
                                 )
                             }
 

@@ -30,10 +30,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.BluetoothSearching
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.BluetoothConnected
 import androidx.compose.material.icons.filled.BluetoothDisabled
-import androidx.compose.material.icons.filled.BluetoothSearching
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
@@ -215,7 +215,7 @@ fun Hc05StatusIndicatorBar(
                         Icon(
                             imageVector = when (btState) {
                                 is BtConnectionState.Connected -> Icons.Default.BluetoothConnected
-                                is BtConnectionState.Scanning -> Icons.Default.BluetoothSearching
+                                is BtConnectionState.Scanning -> Icons.AutoMirrored.Filled.BluetoothSearching
                                 else -> Icons.Default.BluetoothDisabled
                             },
                             contentDescription = "Bluetooth Status",
@@ -554,7 +554,7 @@ private fun CleanBtDeviceRowCard(
                 modifier = Modifier.weight(1f)
             ) {
                 Icon(
-                    imageVector = if (device.isPaired) Icons.Default.Bluetooth else Icons.Default.BluetoothSearching,
+                    imageVector = if (device.isPaired) Icons.Default.Bluetooth else Icons.AutoMirrored.Filled.BluetoothSearching,
                     contentDescription = null,
                     tint = if (device.isHc05Candidate) CyanGlow else TextSecondary,
                     modifier = Modifier.size(20.dp)

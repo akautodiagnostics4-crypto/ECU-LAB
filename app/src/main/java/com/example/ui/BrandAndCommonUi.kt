@@ -63,20 +63,55 @@ import com.example.ui.theme.TitaniumSilver
 import com.example.ui.theme.WarningAmber
 
 /**
- * Returns uploaded real vehicle photo drawable IDs for supported LCV profiles,
+ * Returns uploaded real vehicle photo drawable IDs for supported vehicle profiles,
  * or null when the card should render a crisp custom vector silhouette thumbnail.
  */
 fun vehiclePreviewDrawableOrNull(vehicle: VehicleModel): Int? {
     return when (vehicle.id) {
+        // Tata LCV & HCV
+        "tata_ace_gold" -> R.drawable.vehicle_tata_ace_gold
         "tata_intra_v30_v50" -> R.drawable.vehicle_tata_intra
+        "tata_yodha" -> R.drawable.vehicle_tata_yodha
+        "tata_407_gold",
+        "bharatbenz_bs6_truck" -> R.drawable.vehicle_tata_407_709
+        "tata_aria_safari_dicor" -> R.drawable.vehicle_tata_aria
+
+        // Mahindra LCV & SUV
         "mahindra_bolero_pickup" -> R.drawable.vehicle_mahindra_pickup
-        "mahindra_bolero_camper" -> R.drawable.vehicle_mahindra_bolero
+        "mahindra_genio_17c55" -> R.drawable.vehicle_mahindra_genio
         "mahindra_supro",
         "mahindra_supro_bs6" -> R.drawable.vehicle_mahindra_supro
         "mahindra_jeeto",
         "mahindra_jeeto_3cy" -> R.drawable.vehicle_mahindra_jeeto
         "mahindra_maxximo" -> R.drawable.vehicle_mahindra_maxximo
+        "mahindra_old_scorpio_thar" -> R.drawable.vehicle_mahindra_thar
+        "mahindra_scorpio_mhawk",
+        "mahindra_scorpio_edc16c39" -> R.drawable.vehicle_mahindra_scorpio
+        "mahindra_bolero_camper",
+        "mahindra_xuv_bs6_md1" -> R.drawable.vehicle_mahindra_bolero_suv
+        "mahindra_kuv100_pc" -> R.drawable.vehicle_mahindra_kuv100
+
+        // Ashok Leyland & Force
         "ashok_leyland_dost" -> R.drawable.vehicle_ashok_dost
+        "force_traveller" -> R.drawable.vehicle_force_traveller
+
+        // Maruti Suzuki
+        "maruti_eeco" -> R.drawable.vehicle_maruti_eeco
+        "maruti_alto_3cy" -> R.drawable.vehicle_maruti_alto
+        "maruti_wagonr_4cy",
+        "maruti_wagonr_pc" -> R.drawable.vehicle_maruti_wagonr
+        "maruti_swift_4cy" -> R.drawable.vehicle_maruti_swift
+        "maruti_omni_5" -> R.drawable.vehicle_maruti_omni
+
+        // Hyundai
+        "hyundai_i20_petrol",
+        "hyundai_i20_delphi_3_7",
+        "hyundai_i20_p3_crank" -> R.drawable.vehicle_hyundai_i20
+        "hyundai_verna_fluidic",
+        "hyundai_verna_840",
+        "hyundai_verna_410",
+        "hyundai_santro_kefico" -> R.drawable.vehicle_hyundai_verna_santro
+
         else -> null
     }
 }
@@ -102,11 +137,36 @@ fun vehiclePreviewDrawable(vehicle: VehicleModel): Int {
  */
 fun isLightStudioVehicleDrawable(vehicle: VehicleModel): Boolean {
     return vehicle.id in setOf(
+        "tata_ace_gold",
         "tata_intra_v30_v50",
-        "mahindra_bolero_camper",
+        "tata_yodha",
+        "tata_407_gold",
+        "bharatbenz_bs6_truck",
+        "tata_aria_safari_dicor",
+        "mahindra_genio_17c55",
         "mahindra_jeeto",
         "mahindra_jeeto_3cy",
-        "mahindra_maxximo"
+        "mahindra_maxximo",
+        "mahindra_old_scorpio_thar",
+        "mahindra_scorpio_mhawk",
+        "mahindra_scorpio_edc16c39",
+        "mahindra_bolero_camper",
+        "mahindra_xuv_bs6_md1",
+        "mahindra_kuv100_pc",
+        "force_traveller",
+        "maruti_eeco",
+        "maruti_alto_3cy",
+        "maruti_wagonr_4cy",
+        "maruti_wagonr_pc",
+        "maruti_swift_4cy",
+        "maruti_omni_5",
+        "hyundai_i20_petrol",
+        "hyundai_i20_delphi_3_7",
+        "hyundai_i20_p3_crank",
+        "hyundai_verna_fluidic",
+        "hyundai_verna_840",
+        "hyundai_verna_410",
+        "hyundai_santro_kefico"
     )
 }
 
