@@ -168,6 +168,7 @@ fun EcuControlDeckScreen(
             SubScreenTopBar(
                 title = "ECU CONTROL DECK",
                 btState = btState,
+                isDemoMode = uiState.isDemoMode,
                 onBack = onBack,
                 onOpenBluetoothSheet = onOpenBluetoothSheet,
                 backTestTag = "control_deck_back_button",
@@ -378,6 +379,7 @@ fun EcuControlDeckScreen(
                         }
 
                         // Running Status Pill + Live Arduino RX Ack Strip (NO "via Bluetooth")
+                        val isDemoActive = uiState.isDemoMode && btState !is BtConnectionState.Connected
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -390,7 +392,11 @@ fun EcuControlDeckScreen(
                                     .background(if (isRunning) SignalGreenBg else RecessedWell)
                                     .border(
                                         1.dp,
-                                        if (isRunning) SignalGreen else BorderSubtle,
+                                        when {
+                                            isRunning -> SignalGreen
+                                            isDemoActive -> WarningAmber.copy(alpha = 0.75f)
+                                            else -> BorderSubtle
+                                        },
                                         RoundedCornerShape(10.dp)
                                     )
                                     .padding(horizontal = 10.dp, vertical = 8.dp)
@@ -398,9 +404,18 @@ fun EcuControlDeckScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = if (isRunning) "RUNNING..." else "READY TO START",
+                                    text = when {
+                                        isDemoActive && isRunning -> "DEMO • RUNNING..."
+                                        isRunning -> "RUNNING..."
+                                        isDemoActive -> "DEMO • READY"
+                                        else -> "READY TO START"
+                                    },
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = if (isRunning) SignalGreen else TitaniumSilver,
+                                    color = when {
+                                        isRunning -> SignalGreen
+                                        isDemoActive -> WarningAmber
+                                        else -> TitaniumSilver
+                                    },
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 1.sp,
                                     maxLines = 1
@@ -865,6 +880,7 @@ fun SensorStimulationScreen(
             SubScreenTopBar(
                 title = "SENSOR STIMULATION",
                 btState = btState,
+                isDemoMode = uiState.isDemoMode,
                 onBack = onBack,
                 onOpenBluetoothSheet = onOpenBluetoothSheet,
                 backTestTag = "sensor_stim_back_button",
@@ -919,20 +935,28 @@ fun SensorStimulationScreen(
                         )
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(RecessedWell)
-                            .border(1.dp, CyanGlow.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                            .testTag("sensor_tick_counter")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(
-                            text = "Ticked: ${tickedSensors.size} Active",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = CyanGlow,
-                            fontWeight = FontWeight.Bold
-                        )
+                        if (uiState.isDemoMode && btState !is BtConnectionState.Connected) {
+                            DemoModeStatusPill()
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(RecessedWell)
+                                .border(1.dp, CyanGlow.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                                .testTag("sensor_tick_counter")
+                        ) {
+                            Text(
+                                text = "Ticked: ${tickedSensors.size} Active",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = CyanGlow,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
 

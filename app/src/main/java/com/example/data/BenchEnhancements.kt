@@ -97,10 +97,17 @@ class BenchPreferencesStore(context: Context) {
         private const val PREFS_NAME = "ak_ecu_bench_prefs"
         private const val KEY_FAVORITE_IDS = "favorite_vehicle_ids"
         private const val KEY_RECENT_IDS = "recent_vehicle_ids"
+        private const val KEY_DEMO_MODE_ENABLED = "demo_mode_enabled"
         private const val MAX_RECENT_ITEMS = 6
     }
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun isDemoModeEnabled(): Boolean = prefs.getBoolean(KEY_DEMO_MODE_ENABLED, false)
+
+    fun setDemoModeEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DEMO_MODE_ENABLED, enabled).apply()
+    }
 
     fun loadFavoriteIds(): List<String> = readIdList(KEY_FAVORITE_IDS)
 

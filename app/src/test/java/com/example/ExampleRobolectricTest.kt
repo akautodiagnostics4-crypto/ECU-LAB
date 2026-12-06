@@ -508,6 +508,68 @@ class ExampleRobolectricTest {
         assertTrue(vm.uiState.value.showBtConnectFirstDialog)
         assertEquals("Connect Bluetooth first", vm.uiState.value.statusBannerMessage)
     }
+
+    @Test
+    fun `demo offline mode defaults off persists across restarts bypasses bluetooth prompt and logs simulated serial frames`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        app.getSharedPreferences("ak_ecu_bench_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+
+        val vm = EcuLabViewModel(app)
+        // 1. Default state is OFF
+        assertFalse(vm.uiState.value.isDemoMode)
+
+        // 2. With Demo Mode OFF and BT disconnected, Start shows "Connect Bluetooth first"
+        vm.toggleEcuStartStop()
+        assertFalse(vm.uiState.value.isSignalRunning)
+        assertTrue(vm.uiState.value.showBtConnectFirstDialog)
+        assertEquals("Connect Bluetooth first", vm.uiState.value.statusBannerMessage)
+        vm.dismissBtConnectFirstDialog()
+
+        // 3. Turning Demo Mode ON persists across ViewModel re-creation
+        vm.toggleDemoMode(true)
+        assertTrue(vm.uiState.value.isDemoMode)
+        val vmReloaded = EcuLabViewModel(app)
+        assertTrue(vmReloaded.uiState.value.isDemoMode)
+
+        // 4. Bypass Bluetooth prompt for Start, Sensors Only, Auto Bench Sweep, and PING while logging DEMO TX/RX
+        vmReloaded.navigateTo(AppRoute.DemoMode)
+        assertEquals(AppRoute.DemoMode, vmReloaded.uiState.value.currentRoute)
+
+        vmReloaded.selectVehicle(VehicleCatalog.findById("tata_ace_gold"))
+        vmReloaded.updateRpm(1850, immediate = true)
+        vmReloaded.toggleEcuStartStop()
+        assertTrue(vmReloaded.uiState.value.isSignalRunning)
+        assertFalse(vmReloaded.uiState.value.showBtConnectFirstDialog)
+
+        val txAfterStart = vmReloaded.txLog.value
+        assertTrue(txAfterStart.any { it.contains("DEMO TX ->") && it.contains("START") })
+        assertTrue(txAfterStart.any { it.contains("DEMO RX <-") })
+        assertTrue(vmReloaded.packetsSentCount.value > 0)
+
+        vmReloaded.toggleSensorStimulationStartStop()
+        assertTrue(vmReloaded.uiState.value.isSensorStimulationRunning)
+        assertFalse(vmReloaded.uiState.value.showBtConnectFirstDialog)
+
+        vmReloaded.startOrStopBenchSequence(BenchSequenceType.CRANK_TO_IDLE)
+        assertEquals(BenchSequenceType.CRANK_TO_IDLE, vmReloaded.uiState.value.activeBenchSequence)
+        assertFalse(vmReloaded.uiState.value.showBtConnectFirstDialog)
+
+        val sentBeforePing = vmReloaded.packetsSentCount.value
+        vmReloaded.sendTestPing()
+        assertFalse(vmReloaded.uiState.value.showBtConnectFirstDialog)
+        assertTrue(vmReloaded.packetsSentCount.value > sentBeforePing)
+        assertTrue(vmReloaded.txLog.value.any { it.contains("DEMO TX -> PING") })
+
+        // 5. Turning Demo Mode OFF while disconnected cleanly stops active simulated outputs and persists OFF
+        vmReloaded.toggleDemoMode(false)
+        assertFalse(vmReloaded.uiState.value.isDemoMode)
+        assertFalse(vmReloaded.uiState.value.isSignalRunning)
+        assertFalse(vmReloaded.uiState.value.isSensorStimulationRunning)
+        assertEquals(null, vmReloaded.uiState.value.activeBenchSequence)
+
+        val vmAfterDisable = EcuLabViewModel(app)
+        assertFalse(vmAfterDisable.uiState.value.isDemoMode)
+    }
 }
 
 

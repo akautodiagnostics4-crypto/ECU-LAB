@@ -96,6 +96,9 @@ class Hc05BluetoothController(private val context: Context) {
     private var lastConnectedDevice: BtDeviceItem? = null
     private var receiverRegistered = false
     private var autoConnectAttempted = false
+    @Volatile
+    private var demoSimulationEnabled = false
+    private val logLock = Any()
 
     private val lastChannelTxTimeMs = ConcurrentHashMap<String, Long>()
     private val pendingChannelFlushJobs = ConcurrentHashMap<String, Job>()
@@ -340,6 +343,13 @@ class Hc05BluetoothController(private val context: Context) {
 
     fun setSerialPacketMode(mode: SerialPacketMode) {
         _packetMode.value = mode
+    }
+
+    fun setDemoSimulationEnabled(enabled: Boolean) {
+        demoSimulationEnabled = enabled
+        if (enabled && _connectionState.value !is BtConnectionState.Connected) {
+            appendLog("DEMO MODE ENABLED — Serial TX simulated locally")
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -768,9 +778,9 @@ class Hc05BluetoothController(private val context: Context) {
 
     private fun sendLineToBt(wireLine: String, displayLabel: String) {
         val payload = "$wireLine\n"
-        scope.launch {
-            val stream = outputStream
-            if (stream != null && _connectionState.value is BtConnectionState.Connected) {
+        val stream = outputStream
+        if (stream != null && _connectionState.value is BtConnectionState.Connected) {
+            scope.launch {
                 try {
                     withContext(Dispatchers.IO) {
                         stream.write(payload.toByteArray(Charsets.US_ASCII))
@@ -783,13 +793,18 @@ class Hc05BluetoothController(private val context: Context) {
                     _connectionState.value = BtConnectionState.Error("Bluetooth link lost")
                 }
             }
+        } else if (demoSimulationEnabled) {
+            recordSimulatedTx(
+                logLabel = displayLabel,
+                ackMessage = simulatedAckFor(wireLine)
+            )
         }
     }
 
     private fun sendBatchToBt(batchPayload: String, logLabel: String) {
-        scope.launch {
-            val stream = outputStream
-            if (stream != null && _connectionState.value is BtConnectionState.Connected) {
+        val stream = outputStream
+        if (stream != null && _connectionState.value is BtConnectionState.Connected) {
+            scope.launch {
                 try {
                     withContext(Dispatchers.IO) {
                         stream.write(batchPayload.toByteArray(Charsets.US_ASCII))
@@ -802,6 +817,36 @@ class Hc05BluetoothController(private val context: Context) {
                     _connectionState.value = BtConnectionState.Error("Bluetooth link lost")
                 }
             }
+        } else if (demoSimulationEnabled) {
+            recordSimulatedTx(
+                logLabel = logLabel,
+                ackMessage = simulatedAckFor(logLabel)
+            )
+        }
+    }
+
+    private fun recordSimulatedTx(logLabel: String, ackMessage: String?) {
+        synchronized(logLock) {
+            _packetsSentCount.value += 1
+            appendLog("DEMO TX -> $logLabel")
+            if (ackMessage != null) {
+                _packetsReceivedCount.value += 1
+                _lastArduinoAck.value = ackMessage
+                appendLog("DEMO RX <- $ackMessage")
+            }
+        }
+    }
+
+    private fun simulatedAckFor(command: String): String? {
+        val upper = command.uppercase(Locale.US)
+        return when {
+            upper.startsWith("PING") -> "PONG (DEMO)"
+            upper.contains("RESET") -> "OK:RESET (DEMO)"
+            upper.contains("START") -> "OK:RUN (DEMO)"
+            upper.contains("STOP") -> "OK:STOP (DEMO)"
+            upper.startsWith("VEH") -> "OK:${command.substringBefore("\\n")} (DEMO)"
+            upper.startsWith("DTC_") -> "OK:${command.substringBefore("\\n")} (DEMO)"
+            else -> null
         }
     }
 
@@ -900,16 +945,20 @@ class Hc05BluetoothController(private val context: Context) {
     }
 
     fun clearLogs() {
-        _txLog.value = emptyList()
+        synchronized(logLock) {
+            _txLog.value = emptyList()
+        }
     }
 
     private fun appendLog(entry: String) {
-        val timestamp = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date())
-        val current = _txLog.value.toMutableList()
-        current.add(0, "[$timestamp] $entry")
-        if (current.size > 45) {
-            current.removeAt(current.lastIndex)
+        synchronized(logLock) {
+            val timestamp = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date())
+            val current = _txLog.value.toMutableList()
+            current.add(0, "[$timestamp] $entry")
+            if (current.size > 45) {
+                current.removeAt(current.lastIndex)
+            }
+            _txLog.value = current
         }
-        _txLog.value = current
     }
 }

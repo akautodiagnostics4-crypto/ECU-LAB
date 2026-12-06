@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.BluetoothConnected
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -270,6 +271,44 @@ fun SmallBluetoothStatusIcon(
                 .size(7.dp)
                 .clip(CircleShape)
                 .background(iconTint)
+        )
+    }
+}
+
+/**
+ * Compact amber status badge displayed in headers whenever Demo / Offline Mode is active.
+ */
+@Composable
+fun DemoModeStatusPill(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
+) {
+    val pillModifier = modifier
+        .clip(RoundedCornerShape(8.dp))
+        .background(RecessedWell)
+        .border(1.dp, WarningAmber.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+        .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+        .padding(horizontal = 8.dp, vertical = 5.dp)
+        .testTag("demo_mode_status_badge")
+
+    Row(
+        modifier = pillModifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Default.Science,
+            contentDescription = "Demo Mode Active",
+            tint = WarningAmber,
+            modifier = Modifier.size(13.dp)
+        )
+        Text(
+            text = "DEMO MODE",
+            style = MaterialTheme.typography.labelSmall,
+            color = WarningAmber,
+            fontWeight = FontWeight.Bold,
+            fontSize = 10.sp,
+            maxLines = 1
         )
     }
 }

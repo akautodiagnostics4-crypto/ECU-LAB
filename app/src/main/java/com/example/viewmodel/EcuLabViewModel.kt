@@ -50,6 +50,7 @@ enum class AppRoute {
     StimulationHistory,
     ContactInfo,
     HardwarePinout,
+    DemoMode,
     Settings
 }
 
@@ -111,7 +112,8 @@ data class EcuControlUiState(
     val activeBenchSequence: BenchSequenceType? = null,
     val sequenceProgress: Float = 0f,
     val sequenceStatusLabel: String = "",
-    val isScopeExpanded: Boolean = true
+    val isScopeExpanded: Boolean = true,
+    val isDemoMode: Boolean = false
 )
 
 class EcuLabViewModel(application: Application) : AndroidViewModel(application) {
@@ -147,7 +149,8 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
     private val _uiState = MutableStateFlow(
         EcuControlUiState(
             favoriteVehicleIds = benchPrefs.loadFavoriteIds(),
-            recentVehicleIds = benchPrefs.loadRecentIds()
+            recentVehicleIds = benchPrefs.loadRecentIds(),
+            isDemoMode = benchPrefs.isDemoModeEnabled()
         )
     )
     val uiState: StateFlow<EcuControlUiState> = _uiState.asStateFlow()
@@ -179,6 +182,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
     private var benchSequenceJob: Job? = null
 
     init {
+        bluetoothController.setDemoSimulationEnabled(_uiState.value.isDemoMode)
         runBootSequence()
         observeBluetoothConnectionLifecycle()
     }
@@ -200,8 +204,13 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private fun canTransmitOrSimulate(): Boolean {
+        return bluetoothController.connectionState.value is BtConnectionState.Connected || _uiState.value.isDemoMode
+    }
+
     /**
      * Observes Bluetooth connection state:
+     * - Automatically turns Demo Mode OFF when real Bluetooth hardware connects
      * - Auto-syncs active vehicle, CAM state, RPM, FRP, ECT, and VSS on connect
      * - Immediately stops cranking and stimulation on disconnect for safety
      */
@@ -211,6 +220,16 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
             bluetoothController.connectionState.collect { btState ->
                 val isNowConnected = btState is BtConnectionState.Connected
                 if (!wasConnected && isNowConnected) {
+                    if (_uiState.value.isDemoMode) {
+                        benchPrefs.setDemoModeEnabled(false)
+                        bluetoothController.setDemoSimulationEnabled(false)
+                        _uiState.update {
+                            it.copy(
+                                isDemoMode = false,
+                                statusBannerMessage = "Bluetooth connected — Demo Mode turned OFF"
+                            )
+                        }
+                    }
                     syncCurrentStateToArduino()
                 } else if (wasConnected && !isNowConnected) {
                     cancelBenchSequenceInternal(bannerMessage = null)
@@ -227,6 +246,31 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 wasConnected = isNowConnected
             }
+        }
+    }
+
+    fun toggleDemoMode(enabled: Boolean) {
+        benchPrefs.setDemoModeEnabled(enabled)
+        bluetoothController.setDemoSimulationEnabled(enabled)
+        val isBtConnected = bluetoothController.connectionState.value is BtConnectionState.Connected
+        if (!enabled && !isBtConnected) {
+            cancelBenchSequenceInternal(bannerMessage = null)
+        }
+        _uiState.update {
+            it.copy(
+                isDemoMode = enabled,
+                showBtConnectFirstDialog = false,
+                isSignalRunning = if (!enabled && !isBtConnected) false else it.isSignalRunning,
+                isSensorStimulationRunning = if (!enabled && !isBtConnected) false else it.isSensorStimulationRunning,
+                statusBannerMessage = if (enabled) {
+                    "Demo / Offline Mode ON — No hardware needed"
+                } else {
+                    "Demo Mode OFF — Live Bluetooth required"
+                }
+            )
+        }
+        if (enabled && !isBtConnected) {
+            syncCurrentStateToArduino()
         }
     }
 
@@ -341,7 +385,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
 
-        if (bluetoothController.connectionState.value is BtConnectionState.Connected) {
+        if (canTransmitOrSimulate()) {
             bluetoothController.sendVehicleSelectCommand(vehicle.arduinoVehId)
             bluetoothController.sendCamSyncCommand(vehicle.defaultCamSync)
         }
@@ -377,7 +421,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
                 railPressure = nextRail
             )
         }
-        if (bluetoothController.connectionState.value is BtConnectionState.Connected && mode != CrankingModePreset.CUSTOM) {
+        if (canTransmitOrSimulate() && mode != CrankingModePreset.CUSTOM) {
             if (bluetoothController.packetMode.value == SerialPacketMode.ArduinoColonCommands ||
                 bluetoothController.packetMode.value == SerialPacketMode.KeyValueCommands
             ) {
@@ -417,7 +461,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
                     statusBannerMessage = "DTC Cleared: ${fault.code}"
                 )
             }
-            if (nextFaults.isEmpty() && bluetoothController.connectionState.value is BtConnectionState.Connected) {
+            if (nextFaults.isEmpty() && canTransmitOrSimulate()) {
                 bluetoothController.sendObdFaultClearCommand()
             }
         } else {
@@ -431,12 +475,12 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
                     statusBannerMessage = "Fault Injected: ${fault.code} (MIL ON)"
                 )
             }
-            if (bluetoothController.connectionState.value is BtConnectionState.Connected) {
+            if (canTransmitOrSimulate()) {
                 bluetoothController.sendObdFaultInjectCommand(fault.code)
             }
         }
 
-        if (_uiState.value.isSignalRunning && bluetoothController.connectionState.value is BtConnectionState.Connected) {
+        if (_uiState.value.isSignalRunning && canTransmitOrSimulate()) {
             transmitEcuFrame()
         }
     }
@@ -450,7 +494,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
                     statusBannerMessage = "Fault Active: ${candidate.code} — ${candidate.title}"
                 )
             }
-            if (_uiState.value.isSignalRunning && bluetoothController.connectionState.value is BtConnectionState.Connected) {
+            if (_uiState.value.isSignalRunning && canTransmitOrSimulate()) {
                 transmitEcuFrame()
             }
         } else {
@@ -478,7 +522,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
                 statusBannerMessage = "All OBD-II DTCs Cleared — Baseline Restored"
             )
         }
-        if (bluetoothController.connectionState.value is BtConnectionState.Connected) {
+        if (canTransmitOrSimulate()) {
             bluetoothController.sendObdFaultClearCommand()
             if (_uiState.value.isSignalRunning) {
                 transmitEcuFrame()
@@ -693,7 +737,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
 
     fun toggleCamSync(enabled: Boolean) {
         _uiState.update { it.copy(camSyncEnabled = enabled) }
-        if (bluetoothController.connectionState.value is BtConnectionState.Connected) {
+        if (canTransmitOrSimulate()) {
             val mode = bluetoothController.packetMode.value
             if (mode == SerialPacketMode.ArduinoColonCommands || mode == SerialPacketMode.KeyValueCommands) {
                 bluetoothController.sendCamSyncCommand(enabled)
@@ -705,7 +749,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setCamPolarityInverted(inverted: Boolean) {
         _uiState.update { it.copy(camPolarityInverted = inverted) }
-        if (bluetoothController.connectionState.value is BtConnectionState.Connected) {
+        if (canTransmitOrSimulate()) {
             val mode = bluetoothController.packetMode.value
             if (mode == SerialPacketMode.ArduinoColonCommands || mode == SerialPacketMode.KeyValueCommands) {
                 bluetoothController.sendCamPolarityCommand(inverted)
@@ -718,10 +762,10 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
     /**
      * ECU Stimulation Start/Stop:
      * - NEVER displays "via Bluetooth"
-     * - If Bluetooth is NOT connected when Start or Stop is tapped, triggers "Connect Bluetooth first".
+     * - If Bluetooth is NOT connected and Demo Mode is OFF, triggers "Connect Bluetooth first".
      */
     fun toggleEcuStartStop() {
-        if (bluetoothController.connectionState.value !is BtConnectionState.Connected) {
+        if (!canTransmitOrSimulate()) {
             cancelBenchSequenceInternal(bannerMessage = null)
             _uiState.update {
                 it.copy(
@@ -737,11 +781,12 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
         if (!nextRunning) {
             cancelBenchSequenceInternal(bannerMessage = null)
         }
+        val demoSuffix = if (_uiState.value.isDemoMode && bluetoothController.connectionState.value !is BtConnectionState.Connected) " (Demo Mode)" else ""
         _uiState.update {
             it.copy(
                 isSignalRunning = nextRunning,
                 isSensorStimulationRunning = false,
-                statusBannerMessage = if (nextRunning) "ECU Cranking Started" else "ECU Cranking Stopped"
+                statusBannerMessage = if (nextRunning) "ECU Cranking Started$demoSuffix" else "ECU Cranking Stopped$demoSuffix"
             )
         }
         if (nextRunning) {
@@ -755,7 +800,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
     private fun stopEcuStimulationInternal() {
         cancelBenchSequenceInternal(bannerMessage = null)
         _uiState.update { it.copy(isSignalRunning = false) }
-        if (bluetoothController.connectionState.value is BtConnectionState.Connected) {
+        if (canTransmitOrSimulate()) {
             bluetoothController.sendStopCommand()
         }
     }
@@ -766,7 +811,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
 
-        if (bluetoothController.connectionState.value !is BtConnectionState.Connected) {
+        if (!canTransmitOrSimulate()) {
             _uiState.update {
                 it.copy(
                     showBtConnectFirstDialog = true,
@@ -809,8 +854,8 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
             val totalSteps = (sequence.durationMs / stepDelayMs).toInt().coerceAtLeast(1)
 
             for (step in 0..totalSteps) {
-                if (!isActive || bluetoothController.connectionState.value !is BtConnectionState.Connected) {
-                    cancelBenchSequenceInternal(bannerMessage = "Sequence stopped — Bluetooth disconnected")
+                if (!isActive || !canTransmitOrSimulate()) {
+                    cancelBenchSequenceInternal(bannerMessage = "Sequence stopped — Connection unavailable")
                     return@launch
                 }
                 val fraction = step.toFloat() / totalSteps.toFloat()
@@ -895,7 +940,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun toggleSensorStimulationStartStop() {
-        if (bluetoothController.connectionState.value !is BtConnectionState.Connected) {
+        if (!canTransmitOrSimulate()) {
             _uiState.update {
                 it.copy(
                     isSensorStimulationRunning = false,
@@ -914,11 +959,12 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         val nextRunning = !_uiState.value.isSensorStimulationRunning
+        val demoSuffix = if (_uiState.value.isDemoMode && bluetoothController.connectionState.value !is BtConnectionState.Connected) " (Demo Mode)" else ""
         _uiState.update {
             it.copy(
                 isSensorStimulationRunning = nextRunning,
                 isSignalRunning = false,
-                statusBannerMessage = if (nextRunning) "Sensor Stimulation Started" else "Sensor Stimulation Stopped"
+                statusBannerMessage = if (nextRunning) "Sensor Stimulation Started$demoSuffix" else "Sensor Stimulation Stopped$demoSuffix"
             )
         }
         if (nextRunning) {
@@ -931,7 +977,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
 
     /**
      * RESET (0): Stops output, zeros RPM, FRP, VSS, and APP, resets Cam Polarity to Normal,
-     * clears DTCs, and sends STOP\n, RPM:0\n, FRP:0\n, VSS:0\n, APP:0\n, CAMINV:0\n when connected.
+     * clears DTCs, and sends STOP\n, RPM:0\n, FRP:0\n, VSS:0\n, APP:0\n, CAMINV:0\n when connected or in Demo Mode.
      */
     fun resetAllValuesToZero() {
         cancelBenchSequenceInternal(bannerMessage = null)
@@ -950,7 +996,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
                 statusBannerMessage = "RESET COMPLETED: ALL VALUES SET TO 0"
             )
         }
-        if (bluetoothController.connectionState.value is BtConnectionState.Connected) {
+        if (canTransmitOrSimulate()) {
             bluetoothController.sendResetZeroSequence(clearDtc = hadDtcs)
         }
     }
@@ -1054,7 +1100,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
                 statusBannerMessage = "Loaded preset: ${preset.presetName}"
             )
         }
-        if (bluetoothController.connectionState.value is BtConnectionState.Connected) {
+        if (canTransmitOrSimulate()) {
             bluetoothController.sendVehicleSelectCommand(vehicle.arduinoVehId)
             bluetoothController.sendCamPolarityCommand(preset.camPolarityInverted)
         }
@@ -1170,7 +1216,7 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun sendTestPing() {
-        if (bluetoothController.connectionState.value !is BtConnectionState.Connected) {
+        if (!canTransmitOrSimulate()) {
             _uiState.update {
                 it.copy(
                     showBtConnectFirstDialog = true,
@@ -1180,7 +1226,12 @@ class EcuLabViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         bluetoothController.sendTestPing()
-        _uiState.update { it.copy(statusBannerMessage = "PING sent to bench unit") }
+        val isDemo = _uiState.value.isDemoMode && bluetoothController.connectionState.value !is BtConnectionState.Connected
+        _uiState.update {
+            it.copy(
+                statusBannerMessage = if (isDemo) "PING simulated (Demo Mode)" else "PING sent to bench unit"
+            )
+        }
     }
 
     fun clearBtLogs() {

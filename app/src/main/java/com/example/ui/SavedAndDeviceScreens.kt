@@ -292,6 +292,7 @@ private fun PresetMetricBadge(label: String, value: String) {
 @Composable
 fun DeviceScreen(
     btState: BtConnectionState,
+    isDemoMode: Boolean = false,
     pairedDevices: List<BtDeviceItem>,
     discoveredDevices: List<BtDeviceItem>,
     isScanning: Boolean,
@@ -404,12 +405,20 @@ fun DeviceScreen(
                             }
                         }
 
-                        if (isScanning) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(24.dp),
-                                strokeWidth = 2.5.dp,
-                                color = CyanGlow
-                            )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (isDemoMode && btState !is BtConnectionState.Connected) {
+                                DemoModeStatusPill()
+                            }
+                            if (isScanning) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(24.dp),
+                                    strokeWidth = 2.5.dp,
+                                    color = CyanGlow
+                                )
+                            }
                         }
                     }
                 }
@@ -652,6 +661,21 @@ fun DeviceScreen(
                         onClick = { onPairAndConnectDevice(device) }
                     )
                 }
+            }
+
+            // Live Bluetooth / Simulated Serial Command Monitor
+            item {
+                Spacer(modifier = Modifier.height(4.dp))
+                SerialMonitorCard(
+                    txLog = txLog,
+                    packetsSent = packetsSent,
+                    packetsReceived = packetsReceived,
+                    lastAck = lastDeviceAck,
+                    isDemoActive = isDemoMode && btState !is BtConnectionState.Connected,
+                    isBtConnected = btState is BtConnectionState.Connected,
+                    onSendPing = onSendTestPing,
+                    onClearLogs = onClearLogs
+                )
             }
 
             // Contact Information Section (akautodiagnostics4@gmail.com)

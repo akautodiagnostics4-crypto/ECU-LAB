@@ -94,6 +94,7 @@ fun VehicleCategoriesScreen(
     selectedVehicle: VehicleModel,
     searchQuery: String,
     btState: BtConnectionState,
+    isDemoMode: Boolean = false,
     favoriteVehicleIds: Set<String> = emptySet(),
     onBack: () -> Unit,
     onOpenBluetoothSheet: () -> Unit,
@@ -130,6 +131,7 @@ fun VehicleCategoriesScreen(
             SubScreenTopBar(
                 title = "VEHICLE CATEGORIES",
                 btState = btState,
+                isDemoMode = isDemoMode,
                 onBack = onBack,
                 onOpenBluetoothSheet = onOpenBluetoothSheet,
                 backTestTag = "vehicle_categories_back_button"
@@ -434,6 +436,7 @@ fun CategoryVehiclesScreen(
     searchQuery: String,
     selectedVehicle: VehicleModel,
     btState: BtConnectionState,
+    isDemoMode: Boolean = false,
     favoriteVehicleIds: Set<String> = emptySet(),
     onBack: () -> Unit,
     onOpenBluetoothSheet: () -> Unit,
@@ -482,6 +485,7 @@ fun CategoryVehiclesScreen(
             SubScreenTopBar(
                 title = category.title,
                 btState = btState,
+                isDemoMode = isDemoMode,
                 onBack = onBack,
                 onOpenBluetoothSheet = onOpenBluetoothSheet,
                 backTestTag = "category_vehicles_back_button",
@@ -925,6 +929,7 @@ private fun categoryIcon(category: VehicleCategoryType): ImageVector {
 fun SubScreenTopBar(
     title: String,
     btState: BtConnectionState,
+    isDemoMode: Boolean = false,
     onBack: () -> Unit,
     onOpenBluetoothSheet: () -> Unit,
     backTestTag: String = "subscreen_back_button",
@@ -970,6 +975,9 @@ fun SubScreenTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            if (isDemoMode && btState !is BtConnectionState.Connected) {
+                DemoModeStatusPill()
+            }
             trailingContent()
             SmallBluetoothStatusIcon(
                 btState = btState,

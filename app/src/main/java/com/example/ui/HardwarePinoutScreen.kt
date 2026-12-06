@@ -111,6 +111,7 @@ fun HardwarePinoutScreen(
             SubScreenTopBar(
                 title = "HARDWARE PINOUT",
                 btState = btState,
+                isDemoMode = uiState.isDemoMode,
                 onBack = onBack,
                 onOpenBluetoothSheet = onOpenBluetoothSheet,
                 backTestTag = "pinout_back_button"

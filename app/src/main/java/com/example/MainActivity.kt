@@ -17,14 +17,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BluetoothDisabled
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
@@ -50,9 +54,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.bluetooth.BtConnectionState
 import com.example.ui.BootLoadingScreen
 import com.example.ui.CategoryVehiclesScreen
 import com.example.ui.ContactScreen
+import com.example.ui.DemoModeScreen
 import com.example.ui.DeviceScreen
 import com.example.ui.EcuControlDeckScreen
 import com.example.ui.HardwarePinoutScreen
@@ -76,6 +82,7 @@ import com.example.ui.theme.RecessedWell
 import com.example.ui.theme.StopRed
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextWhite
+import com.example.ui.theme.WarningAmber
 import com.example.viewmodel.AppRoute
 import com.example.viewmodel.BootStage
 import com.example.viewmodel.EcuLabViewModel
@@ -143,9 +150,11 @@ fun AkEcuStimulatorApp(
                     bottomBar = {
                         AkBottomNavBar(
                             currentRoute = uiState.currentRoute,
+                            isDemoActive = uiState.isDemoMode && btState !is BtConnectionState.Connected,
                             onSelectHome = { viewModel.navigateHome() },
                             onSelectEcu = { viewModel.openEcuStimulation() },
                             onSelectSensors = { viewModel.openSensorStimulation() },
+                            onSelectDemo = { viewModel.navigateTo(AppRoute.DemoMode) },
                             onSelectSettings = { viewModel.navigateTo(AppRoute.Settings) }
                         )
                     }
@@ -159,6 +168,7 @@ fun AkEcuStimulatorApp(
                             AppRoute.Home -> {
                                 HomeScreen(
                                     btState = btState,
+                                    isDemoMode = uiState.isDemoMode,
                                     packetsSent = packetsSent,
                                     packetsReceived = packetsReceived,
                                     lastArduinoAck = lastArduinoAck,
@@ -167,6 +177,7 @@ fun AkEcuStimulatorApp(
                                     onTryAutoConnectBt = { viewModel.tryBluetoothAutoConnect() },
                                     onOpenBluetoothSheet = { viewModel.setShowBtQuickSheet(true) },
                                     onSendQuickPing = { viewModel.sendTestPing() },
+                                    onOpenDemoMode = { viewModel.navigateTo(AppRoute.DemoMode) },
                                     onOpenSettings = { viewModel.navigateTo(AppRoute.Settings) },
                                     onSelectEcuStimulation = { viewModel.openEcuStimulation() },
                                     onSelectSensorStimulation = { viewModel.openSensorStimulation() },
@@ -179,6 +190,7 @@ fun AkEcuStimulatorApp(
                                     selectedVehicle = uiState.selectedVehicle,
                                     searchQuery = uiState.vehicleSearchQuery,
                                     btState = btState,
+                                    isDemoMode = uiState.isDemoMode,
                                     favoriteVehicleIds = uiState.favoriteVehicleIds.toSet(),
                                     onBack = { viewModel.navigateBack() },
                                     onOpenBluetoothSheet = { viewModel.setShowBtQuickSheet(true) },
@@ -196,6 +208,7 @@ fun AkEcuStimulatorApp(
                                     searchQuery = uiState.vehicleSearchQuery,
                                     selectedVehicle = uiState.selectedVehicle,
                                     btState = btState,
+                                    isDemoMode = uiState.isDemoMode,
                                     favoriteVehicleIds = uiState.favoriteVehicleIds.toSet(),
                                     onBack = { viewModel.navigateBack() },
                                     onOpenBluetoothSheet = { viewModel.setShowBtQuickSheet(true) },
@@ -261,6 +274,7 @@ fun AkEcuStimulatorApp(
                             AppRoute.BluetoothDevices -> {
                                 DeviceScreen(
                                     btState = btState,
+                                    isDemoMode = uiState.isDemoMode,
                                     pairedDevices = pairedDevices,
                                     discoveredDevices = discoveredDevices,
                                     isScanning = isBtScanning,
@@ -298,6 +312,7 @@ fun AkEcuStimulatorApp(
                                 StimulationHistoryScreen(
                                     historyEntries = stimulationHistory,
                                     btState = btState,
+                                    isDemoMode = uiState.isDemoMode,
                                     onBack = { viewModel.navigateBack() },
                                     onOpenBluetoothSheet = { viewModel.setShowBtQuickSheet(true) },
                                     onDeleteEntry = { viewModel.deleteHistoryEntry(it) },
@@ -308,6 +323,7 @@ fun AkEcuStimulatorApp(
                             AppRoute.ContactInfo -> {
                                 ContactScreen(
                                     btState = btState,
+                                    isDemoMode = uiState.isDemoMode,
                                     onBack = { viewModel.navigateBack() },
                                     onOpenBluetoothSheet = { viewModel.setShowBtQuickSheet(true) }
                                 )
@@ -322,10 +338,31 @@ fun AkEcuStimulatorApp(
                                 )
                             }
 
+                            AppRoute.DemoMode -> {
+                                DemoModeScreen(
+                                    uiState = uiState,
+                                    btState = btState,
+                                    txLog = txLog,
+                                    packetsSent = packetsSent,
+                                    packetsReceived = packetsReceived,
+                                    lastArduinoAck = lastArduinoAck,
+                                    onBack = { viewModel.navigateBack() },
+                                    onOpenBluetoothSheet = { viewModel.setShowBtQuickSheet(true) },
+                                    onToggleDemoMode = { viewModel.toggleDemoMode(it) },
+                                    onOpenVehicleList = { viewModel.openEcuStimulation() },
+                                    onOpenControlDeck = { viewModel.openControlDeckDirect() },
+                                    onOpenSensorStimulation = { viewModel.openSensorStimulation() },
+                                    onSendTestPing = { viewModel.sendTestPing() },
+                                    onClearLogs = { viewModel.clearBtLogs() }
+                                )
+                            }
+
                             AppRoute.Settings -> {
                                 SettingsScreen(
                                     btState = btState,
                                     autoReconnect = autoReconnect,
+                                    isDemoMode = uiState.isDemoMode,
+                                    onToggleDemoMode = { viewModel.toggleDemoMode(it) },
                                     onToggleAutoReconnect = { viewModel.setAutoReconnect(it) },
                                     onBack = { viewModel.navigateBack() },
                                     onOpenBluetoothSettings = { viewModel.navigateTo(AppRoute.BluetoothDevices) },
@@ -397,7 +434,7 @@ fun AkEcuStimulatorApp(
                             },
                             text = {
                                 Text(
-                                    text = "Bluetooth hardware is not connected. Please connect your AK ECU Stimulator Bluetooth unit before starting or stopping stimulation.",
+                                    text = "Bluetooth hardware is not connected. Connect your AK ECU Stimulator Bluetooth unit, or turn on Demo Mode to test without hardware.",
                                     style = MaterialTheme.typography.bodyMedium
                                 )
                             },
@@ -414,8 +451,16 @@ fun AkEcuStimulatorApp(
                                 }
                             },
                             dismissButton = {
-                                TextButton(onClick = { viewModel.dismissBtConnectFirstDialog() }) {
-                                    Text("CLOSE", color = TextSecondary)
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    TextButton(
+                                        onClick = { viewModel.toggleDemoMode(true) },
+                                        modifier = Modifier.testTag("bt_connect_first_enable_demo")
+                                    ) {
+                                        Text("ENABLE DEMO", color = WarningAmber, fontWeight = FontWeight.Bold)
+                                    }
+                                    TextButton(onClick = { viewModel.dismissBtConnectFirstDialog() }) {
+                                        Text("CLOSE", color = TextSecondary)
+                                    }
                                 }
                             }
                         )
@@ -429,9 +474,11 @@ fun AkEcuStimulatorApp(
 @Composable
 private fun AkBottomNavBar(
     currentRoute: AppRoute,
+    isDemoActive: Boolean,
     onSelectHome: () -> Unit,
     onSelectEcu: () -> Unit,
     onSelectSensors: () -> Unit,
+    onSelectDemo: () -> Unit,
     onSelectSettings: () -> Unit
 ) {
     val isEcuRoute = currentRoute in listOf(
@@ -464,11 +511,14 @@ private fun AkBottomNavBar(
                 Triple("Home", currentRoute == AppRoute.Home, Pair(Icons.Filled.Home, Icons.Outlined.Home)) to onSelectHome,
                 Triple("ECU", isEcuRoute, Pair(Icons.Filled.Memory, Icons.Outlined.Memory)) to onSelectEcu,
                 Triple("Sensors", currentRoute == AppRoute.SensorStimulation, Pair(Icons.Filled.Sensors, Icons.Outlined.Sensors)) to onSelectSensors,
+                Triple("Demo", currentRoute == AppRoute.DemoMode, Pair(Icons.Filled.Science, Icons.Outlined.Science)) to onSelectDemo,
                 Triple("Settings", isSettingsRoute, Pair(Icons.Filled.Settings, Icons.Outlined.Settings)) to onSelectSettings
             )
 
             navItems.forEach { (meta, onClick) ->
                 val (label, selected, icons) = meta
+                val activeColor = if (label == "Demo" && isDemoActive) WarningAmber else CyanGlow
+                val inactiveDemoColor = if (label == "Demo" && isDemoActive) WarningAmber else TextSecondary
                 NavigationBarItem(
                     selected = selected,
                     onClick = onClick,
@@ -481,15 +531,17 @@ private fun AkBottomNavBar(
                     label = {
                         Text(
                             text = label,
-                            style = MaterialTheme.typography.labelSmall
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = CyanGlow,
-                        selectedTextColor = CyanGlow,
+                        selectedIconColor = activeColor,
+                        selectedTextColor = activeColor,
                         indicatorColor = RecessedWell,
-                        unselectedIconColor = TextSecondary,
-                        unselectedTextColor = TextSecondary
+                        unselectedIconColor = inactiveDemoColor,
+                        unselectedTextColor = inactiveDemoColor
                     ),
                     modifier = Modifier.testTag("nav_tab_${label.lowercase()}")
                 )

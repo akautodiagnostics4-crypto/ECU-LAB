@@ -84,6 +84,7 @@ import com.example.ui.theme.carbonFiberBackground
 @Composable
 fun HomeScreen(
     btState: BtConnectionState,
+    isDemoMode: Boolean = false,
     packetsSent: Int = 0,
     packetsReceived: Int = 0,
     lastArduinoAck: String? = null,
@@ -92,6 +93,7 @@ fun HomeScreen(
     onTryAutoConnectBt: () -> Unit,
     onOpenBluetoothSheet: () -> Unit,
     onSendQuickPing: () -> Unit = {},
+    onOpenDemoMode: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onSelectEcuStimulation: () -> Unit,
     onSelectSensorStimulation: () -> Unit,
@@ -168,6 +170,10 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    if (isDemoMode && btState !is BtConnectionState.Connected) {
+                        DemoModeStatusPill(onClick = onOpenDemoMode)
+                    }
+
                     SmallBluetoothStatusIcon(
                         btState = btState,
                         onClick = {
@@ -198,6 +204,7 @@ fun HomeScreen(
             // Compact Bluetooth Link Health & Quick PING Strip
             HomeBluetoothHealthStrip(
                 btState = btState,
+                isDemoMode = isDemoMode,
                 packetsSent = packetsSent,
                 packetsReceived = packetsReceived,
                 lastArduinoAck = lastArduinoAck,
@@ -205,6 +212,7 @@ fun HomeScreen(
                     btPermLauncher.launch(permissionsToRequest)
                     onOpenBluetoothSheet()
                 },
+                onOpenDemoMode = onOpenDemoMode,
                 onSendQuickPing = onSendQuickPing
             )
 
@@ -277,19 +285,23 @@ fun HomeScreen(
 @Composable
 private fun HomeBluetoothHealthStrip(
     btState: BtConnectionState,
+    isDemoMode: Boolean,
     packetsSent: Int,
     packetsReceived: Int,
     lastArduinoAck: String?,
     onOpenBluetoothSheet: () -> Unit,
+    onOpenDemoMode: () -> Unit,
     onSendQuickPing: () -> Unit
 ) {
     val isConnected = btState is BtConnectionState.Connected
+    val isDemoActive = isDemoMode && !isConnected
     val isBusy = btState is BtConnectionState.Connecting ||
         btState is BtConnectionState.Pairing ||
         btState is BtConnectionState.Scanning
 
     val accentColor = when {
         isConnected -> SignalGreen
+        isDemoActive -> WarningAmber
         isBusy -> WarningAmber
         else -> StopRed
     }
@@ -299,10 +311,16 @@ private fun HomeBluetoothHealthStrip(
             .fillMaxWidth()
             .brushedMetalPanel(
                 cornerRadius = 12.dp,
-                borderColor = if (isConnected) SignalGreen.copy(alpha = 0.65f) else BorderSubtle,
+                borderColor = when {
+                    isConnected -> SignalGreen.copy(alpha = 0.65f)
+                    isDemoActive -> WarningAmber.copy(alpha = 0.75f)
+                    else -> BorderSubtle
+                },
                 elevated = false
             )
-            .clickable { onOpenBluetoothSheet() }
+            .clickable {
+                if (isDemoActive) onOpenDemoMode() else onOpenBluetoothSheet()
+            }
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .testTag("home_bt_health_strip"),
         verticalAlignment = Alignment.CenterVertically,
@@ -330,13 +348,14 @@ private fun HomeBluetoothHealthStrip(
             Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = when (btState) {
-                        is BtConnectionState.Connected -> btState.deviceName
-                        is BtConnectionState.Connecting -> "Connecting to ${btState.deviceName}..."
-                        is BtConnectionState.Pairing -> "Pairing ${btState.deviceName}..."
-                        is BtConnectionState.Scanning -> "Scanning Bluetooth..."
-                        is BtConnectionState.Error -> "Not Connected"
-                        BtConnectionState.Disconnected -> "Bluetooth Standby"
+                    text = when {
+                        btState is BtConnectionState.Connected -> btState.deviceName
+                        btState is BtConnectionState.Connecting -> "Connecting to ${btState.deviceName}..."
+                        btState is BtConnectionState.Pairing -> "Pairing ${btState.deviceName}..."
+                        btState is BtConnectionState.Scanning -> "Scanning Bluetooth..."
+                        isDemoActive -> "DEMO / OFFLINE MODE"
+                        btState is BtConnectionState.Error -> "Not Connected"
+                        else -> "Bluetooth Standby"
                     },
                     style = MaterialTheme.typography.labelLarge,
                     color = TextWhite,
@@ -350,10 +369,18 @@ private fun HomeBluetoothHealthStrip(
                             "TX $packetsSent • RX $packetsReceived • $lastArduinoAck"
                         isConnected ->
                             "TX $packetsSent • RX $packetsReceived • Link Ready"
+                        isDemoActive && !lastArduinoAck.isNullOrBlank() ->
+                            "Sim TX $packetsSent • RX $packetsReceived • $lastArduinoAck"
+                        isDemoActive ->
+                            "Offline Simulation Active • No hardware needed"
                         else -> "Tap to pair AK ECU Stimulator Bluetooth"
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isConnected) SignalGreen else TextSecondary,
+                    color = when {
+                        isConnected -> SignalGreen
+                        isDemoActive -> WarningAmber
+                        else -> TextSecondary
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -362,13 +389,17 @@ private fun HomeBluetoothHealthStrip(
 
         Spacer(modifier = Modifier.width(8.dp))
 
-        if (isConnected) {
+        if (isConnected || isDemoActive) {
             Row(
                 modifier = Modifier
                     .height(48.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(SignalGreenBg)
-                    .border(1.dp, SignalGreen.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                    .background(if (isConnected) SignalGreenBg else RecessedWell)
+                    .border(
+                        1.dp,
+                        (if (isConnected) SignalGreen else WarningAmber).copy(alpha = 0.75f),
+                        RoundedCornerShape(10.dp)
+                    )
                     .clickable { onSendQuickPing() }
                     .padding(horizontal = 12.dp)
                     .testTag("home_bt_ping_button"),
@@ -378,13 +409,13 @@ private fun HomeBluetoothHealthStrip(
                 Icon(
                     imageVector = Icons.Default.NetworkPing,
                     contentDescription = "Send Ping",
-                    tint = SignalGreen,
+                    tint = if (isConnected) SignalGreen else WarningAmber,
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = "PING",
+                    text = if (isDemoActive) "SIM PING" else "PING",
                     style = MaterialTheme.typography.labelSmall,
-                    color = SignalGreen,
+                    color = if (isConnected) SignalGreen else WarningAmber,
                     fontWeight = FontWeight.Bold
                 )
             }

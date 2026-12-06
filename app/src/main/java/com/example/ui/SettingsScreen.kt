@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.DeveloperBoard
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -98,6 +99,8 @@ import java.util.Locale
 fun SettingsScreen(
     btState: BtConnectionState,
     autoReconnect: Boolean,
+    isDemoMode: Boolean = false,
+    onToggleDemoMode: (Boolean) -> Unit = {},
     onToggleAutoReconnect: (Boolean) -> Unit,
     onBack: () -> Unit,
     onOpenBluetoothSettings: () -> Unit,
@@ -127,6 +130,7 @@ fun SettingsScreen(
                 SubScreenTopBar(
                     title = "Settings",
                     btState = btState,
+                    isDemoMode = isDemoMode,
                     onBack = onBack,
                     onOpenBluetoothSheet = onOpenBluetoothSettings,
                     backTestTag = "settings_back_button"
@@ -138,6 +142,73 @@ fun SettingsScreen(
                         .padding(horizontal = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    // Demo / Offline Mode Switch Card
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .brushedMetalPanel(
+                                cornerRadius = 14.dp,
+                                borderColor = if (isDemoMode && btState !is BtConnectionState.Connected) WarningAmber else BorderSubtle,
+                                borderWidth = if (isDemoMode && btState !is BtConnectionState.Connected) 1.3.dp else 1.dp,
+                                elevated = true
+                            )
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(RecessedWell)
+                                    .border(
+                                        1.dp,
+                                        (if (isDemoMode) WarningAmber else BorderSubtle).copy(alpha = 0.75f),
+                                        CircleShape
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Science,
+                                    contentDescription = "Demo / Offline Mode",
+                                    tint = if (isDemoMode) WarningAmber else TextSecondary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Column {
+                                Text(
+                                    text = "Demo / Offline Mode",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = TextWhite,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (isDemoMode) {
+                                        "Active • Test without HC-05/HC-06 hardware"
+                                    } else {
+                                        "Off • Enable to test UI & sliders offline"
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (isDemoMode) WarningAmber else TextSecondary
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = isDemoMode,
+                            onCheckedChange = onToggleDemoMode,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = TextWhite,
+                                checkedTrackColor = WarningAmber
+                            ),
+                            modifier = Modifier.testTag("settings_demo_mode_switch")
+                        )
+                    }
+
                     // Bluetooth Auto-Connect Card
                     Row(
                         modifier = Modifier
@@ -311,6 +382,7 @@ fun SettingsScreen(
 @Composable
 fun ContactScreen(
     btState: BtConnectionState,
+    isDemoMode: Boolean = false,
     onBack: () -> Unit,
     onOpenBluetoothSheet: () -> Unit
 ) {
@@ -333,6 +405,7 @@ fun ContactScreen(
             SubScreenTopBar(
                 title = "Contact & Hardware",
                 btState = btState,
+                isDemoMode = isDemoMode,
                 onBack = onBack,
                 onOpenBluetoothSheet = onOpenBluetoothSheet,
                 backTestTag = "contact_back_button"
@@ -485,6 +558,7 @@ fun ContactScreen(
 fun StimulationHistoryScreen(
     historyEntries: List<StimulationHistoryEntity>,
     btState: BtConnectionState,
+    isDemoMode: Boolean = false,
     onBack: () -> Unit,
     onOpenBluetoothSheet: () -> Unit,
     onDeleteEntry: (Int) -> Unit,
@@ -507,6 +581,7 @@ fun StimulationHistoryScreen(
             SubScreenTopBar(
                 title = "Stimulation History",
                 btState = btState,
+                isDemoMode = isDemoMode,
                 onBack = onBack,
                 onOpenBluetoothSheet = onOpenBluetoothSheet,
                 backTestTag = "history_back_button",
